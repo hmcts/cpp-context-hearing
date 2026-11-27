@@ -13,6 +13,7 @@ import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.DefendantCase;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.LegalEntityDefendant;
+import uk.gov.justice.core.courts.Marker;
 import uk.gov.justice.core.courts.MasterDefendant;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Organisation;
@@ -31,6 +32,7 @@ import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.Prompt;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ResultLineDto;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +55,7 @@ public class ValidationRequestMapper {
         final Map<String, DefendantDto> defendants = new LinkedHashMap<>();
         final Map<String, OffenceDto> offences = new LinkedHashMap<>();
         mapProsecutionCases(hearing, defendants, offences);
-        mapCourtApplications(hearing, defendants, offences);
+        mapCourtApplications(hearing, indexCaseMarkersByCaseUrn(hearing), defendants, offences);
 
         final List<SharedResultsCommandResultLineV2> commandLines =
                 command.getResultLines() != null ? command.getResultLines() : List.of();
@@ -84,7 +86,28 @@ public class ValidationRequestMapper {
                 .forEach(prosecutionCase -> mapProsecutionCase(prosecutionCase, defendants, offences));
     }
 
+    /**
+     * Court application cases carry no markers of their own, so application offences take the
+     * markers of the hearing's prosecution case with the same URN (empty when that case is not
+     * part of the hearing).
+     */
+    private Map<String, List<String>> indexCaseMarkersByCaseUrn(final Hearing hearing) {
+        final Map<String, List<String>> caseMarkersByCaseUrn = new HashMap<>();
+        if (hearing.getProsecutionCases() != null) {
+            hearing.getProsecutionCases().stream()
+                    .filter(Objects::nonNull)
+                    .forEach(prosecutionCase -> {
+                        final String caseUrn = extractCaseUrn(prosecutionCase);
+                        if (caseUrn != null) {
+                            caseMarkersByCaseUrn.putIfAbsent(caseUrn, toCaseMarkerCodes(prosecutionCase.getCaseMarkers()));
+                        }
+                    });
+        }
+        return caseMarkersByCaseUrn;
+    }
+
     private void mapCourtApplications(final Hearing hearing,
+                                      final Map<String, List<String>> caseMarkersByCaseUrn,
                                       final Map<String, DefendantDto> defendants,
                                       final Map<String, OffenceDto> offences) {
         if (hearing.getCourtApplications() == null) {
@@ -92,10 +115,11 @@ public class ValidationRequestMapper {
         }
         hearing.getCourtApplications().stream()
                 .filter(Objects::nonNull)
-                .forEach(courtApplication -> mapCourtApplication(courtApplication, defendants, offences));
+                .forEach(courtApplication -> mapCourtApplication(courtApplication, caseMarkersByCaseUrn, defendants, offences));
     }
 
     private void mapCourtApplication(final CourtApplication courtApplication,
+                                     final Map<String, List<String>> caseMarkersByCaseUrn,
                                      final Map<String, DefendantDto> defendants,
                                      final Map<String, OffenceDto> offences) {
         final MasterDefendant masterDefendant = extractMasterDefendant(courtApplication.getSubject());
@@ -106,10 +130,13 @@ public class ValidationRequestMapper {
         final String defendantId = defendantCase != null ? uuidToString(defendantCase.getDefendantId()) : null;
         final String caseUrn = defendantCase != null ? defendantCase.getCaseReference() : null;
         final boolean isCivil = isCivilApplication(courtApplication);
+        final List<String> caseMarkers = caseUrn != null
+                ? caseMarkersByCaseUrn.getOrDefault(caseUrn, List.of())
+                : List.of();
 
         defendants.putIfAbsent(defendantId, toDefendantDto(masterDefendant, defendantId));
         extractApplicationOffences(courtApplication)
-                .forEach(offence -> addOffence(offence, caseUrn, defendantId, isCivil, offences));
+                .forEach(offence -> addOffence(offence, caseUrn, caseMarkers, defendantId, isCivil, offences));
     }
 
     private List<Offence> extractApplicationOffences(final CourtApplication courtApplication) {
@@ -149,13 +176,14 @@ public class ValidationRequestMapper {
         }
         final String caseUrn = extractCaseUrn(prosecutionCase);
         final boolean isCivil = Boolean.TRUE.equals(prosecutionCase.getIsCivil());
+        final List<String> caseMarkers = toCaseMarkerCodes(prosecutionCase.getCaseMarkers());
         prosecutionCase.getDefendants()
                 .forEach(defendant -> {
                     final String defendantId = uuidToString(defendant.getId());
                     defendants.putIfAbsent(defendantId, toDefendantDto(defendant));
                     if (defendant.getOffences() != null) {
                         defendant.getOffences()
-                                .forEach(offence -> addOffence(offence, caseUrn, defendantId, isCivil, offences));
+                                .forEach(offence -> addOffence(offence, caseUrn, caseMarkers, defendantId, isCivil, offences));
                     }
                 });
     }
@@ -197,13 +225,13 @@ public class ValidationRequestMapper {
         return organisation != null ? organisation.getName() : null;
     }
 
-    private void addOffence(final Offence offence, final String caseUrn, final String defendantId,
-                            final boolean isCivil, final Map<String, OffenceDto> offences) {
-        offences.putIfAbsent(uuidToString(offence.getId()), toOffenceDto(offence, caseUrn, defendantId, isCivil));
+    private void addOffence(final Offence offence, final String caseUrn, final List<String> caseMarkers,
+                            final String defendantId, final boolean isCivil, final Map<String, OffenceDto> offences) {
+        offences.putIfAbsent(uuidToString(offence.getId()), toOffenceDto(offence, caseUrn, caseMarkers, defendantId, isCivil));
     }
 
-    private OffenceDto toOffenceDto(final Offence offence, final String caseUrn, final String defendantId,
-                                    final boolean isCivil) {
+    private OffenceDto toOffenceDto(final Offence offence, final String caseUrn, final List<String> caseMarkers,
+                                    final String defendantId, final boolean isCivil) {
         return new OffenceDto()
                 .offenceId(uuidToString(offence.getId()))
                 .offenceCode(offence.getOffenceCode())
@@ -213,6 +241,7 @@ public class ValidationRequestMapper {
                 .defendantId(defendantId)
                 .bailStatus(toBailStatus(offence.getBailStatus()))
                 .isConvicted(isConvicted(offence))
+                .caseMarkers(new ArrayList<>(caseMarkers))
                 .hasExistingCtlRecord(hasExistingCustodyTimeLimit(offence))
                 .isCivil(isCivil);
     }
@@ -220,6 +249,18 @@ public class ValidationRequestMapper {
     private boolean isCivilApplication(final CourtApplication courtApplication) {
         final CourtCivilApplication courtCivilApplication = courtApplication.getCourtCivilApplication();
         return courtCivilApplication != null && Boolean.TRUE.equals(courtCivilApplication.getIsCivil());
+    }
+
+    private List<String> toCaseMarkerCodes(final List<Marker> markers) {
+        if (markers == null) {
+            return List.of();
+        }
+        return markers.stream()
+                .filter(Objects::nonNull)
+                .map(Marker::getMarkerTypeCode)
+                .filter(code -> code != null && !code.isBlank())
+                .distinct()
+                .toList();
     }
 
     private boolean isConvicted(final Offence offence) {
