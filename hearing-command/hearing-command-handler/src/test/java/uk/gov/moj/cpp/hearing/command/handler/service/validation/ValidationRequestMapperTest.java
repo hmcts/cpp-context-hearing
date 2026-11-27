@@ -458,6 +458,211 @@ class ValidationRequestMapperTest {
         assertThat(objectMapper.writeValueAsString(request), not(containsString("bailStatus")));
     }
 
+    @Test
+    void shouldFallBackToDefendantBailStatusWhenOffenceHasNoBailStatus() {
+        final Offence offence = offenceWithBailStatus(null);
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()),
+                hearingWithOffence(offence, bailStatusWithCode("C", "Remanded into Custody")));
+
+        assertThat(request.getOffences().get(0).getBailStatus(), is(OffenceDto.BailStatusEnum.C));
+    }
+
+    @Test
+    void shouldPreferOffenceBailStatusOverDefendantBailStatus() {
+        final Offence offence = offenceWithBailStatus(bailStatusWithCode("B", "Conditional Bail"));
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()),
+                hearingWithOffence(offence, bailStatusWithCode("C", "Remanded into Custody")));
+
+        assertThat(request.getOffences().get(0).getBailStatus(), is(OffenceDto.BailStatusEnum.B));
+    }
+
+    @Test
+    void shouldSendNullBailStatusWhenNeitherOffenceNorDefendantHasBailStatus() {
+        final Offence offence = offenceWithBailStatus(null);
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()),
+                hearingWithOffence(offence, null));
+
+        assertThat(request.getOffences().get(0).getBailStatus(), is(nullValue()));
+    }
+
+    @Test
+    void shouldApplyDefendantBailStatusOnlyToOffencesWithoutTheirOwnBailStatus() {
+        final Offence offenceWithoutStatus1 = offenceWithBailStatus(null);
+        final Offence offenceOnBail = offenceWithBailStatus(bailStatusWithCode("B", "Conditional Bail"));
+        final Offence offenceWithoutStatus2 = offenceWithBailStatus(null);
+        final Defendant defendant = Defendant.defendant()
+                .withId(randomUUID())
+                .withPersonDefendant(PersonDefendant.personDefendant()
+                        .withBailStatus(bailStatusWithCode("C", "Remanded into Custody"))
+                        .build())
+                .withOffences(List.of(offenceWithoutStatus1, offenceOnBail, offenceWithoutStatus2))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearingWithDefendant(defendant));
+
+        assertThat(request.getOffences(), hasSize(3));
+        assertThat(request.getOffences().get(0).getBailStatus(), is(OffenceDto.BailStatusEnum.C));
+        assertThat(request.getOffences().get(1).getBailStatus(), is(OffenceDto.BailStatusEnum.B));
+        assertThat(request.getOffences().get(2).getBailStatus(), is(OffenceDto.BailStatusEnum.C));
+    }
+
+    @Test
+    void shouldFallBackToEachDefendantsOwnBailStatus() {
+        final UUID custodyDefendantId = randomUUID();
+        final UUID unconditionalBailDefendantId = randomUUID();
+        final Defendant custodyDefendant = Defendant.defendant()
+                .withId(custodyDefendantId)
+                .withPersonDefendant(PersonDefendant.personDefendant()
+                        .withBailStatus(bailStatusWithCode("C", "Remanded into Custody"))
+                        .build())
+                .withOffences(List.of(offenceWithBailStatus(null)))
+                .build();
+        final Defendant unconditionalBailDefendant = Defendant.defendant()
+                .withId(unconditionalBailDefendantId)
+                .withPersonDefendant(PersonDefendant.personDefendant()
+                        .withBailStatus(bailStatusWithCode("U", "Unconditional Bail"))
+                        .build())
+                .withOffences(List.of(offenceWithBailStatus(null)))
+                .build();
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(ProsecutionCase.prosecutionCase()
+                        .withDefendants(List.of(custodyDefendant, unconditionalBailDefendant))
+                        .build()))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(2));
+        assertThat(request.getOffences().get(0).getDefendantId(), is(custodyDefendantId.toString()));
+        assertThat(request.getOffences().get(0).getBailStatus(), is(OffenceDto.BailStatusEnum.C));
+        assertThat(request.getOffences().get(1).getDefendantId(), is(unconditionalBailDefendantId.toString()));
+        assertThat(request.getOffences().get(1).getBailStatus(), is(OffenceDto.BailStatusEnum.U));
+    }
+
+    @Test
+    void shouldSendNullBailStatusWhenDefendantHasNoPersonDefendant() {
+        final Defendant defendant = Defendant.defendant()
+                .withId(randomUUID())
+                .withLegalEntityDefendant(legalEntityDefendant("Acme Ltd"))
+                .withOffences(List.of(offenceWithBailStatus(null)))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearingWithDefendant(defendant));
+
+        assertThat(request.getOffences().get(0).getBailStatus(), is(nullValue()));
+    }
+
+    @Test
+    void shouldSendNullBailStatusWhenFallbackDefendantBailStatusCodeIsUnrecognised() {
+        final Offence offence = offenceWithBailStatus(null);
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()),
+                hearingWithOffence(offence, bailStatusWithCode("X", "Unknown")));
+
+        assertThat(request.getOffences().get(0).getBailStatus(), is(nullValue()));
+    }
+
+    /**
+     * Pins the current precedence: an offence bail status object wins even when its code is missing,
+     * matching BailStatusHelper.toStoredOffenceBailStatus (null-object check, not null-code check).
+     */
+    @Test
+    void shouldNotFallBackToDefendantBailStatusWhenOffenceBailStatusHasNoCode() {
+        final Offence offence = offenceWithBailStatus(BailStatus.bailStatus()
+                .withId(randomUUID())
+                .withDescription("No code")
+                .build());
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()),
+                hearingWithOffence(offence, bailStatusWithCode("C", "Remanded into Custody")));
+
+        assertThat(request.getOffences().get(0).getBailStatus(), is(nullValue()));
+    }
+
+    @Test
+    void shouldNotFallBackToApplicationSubjectBailStatusForCourtApplicationOffences() {
+        final CourtApplication template = buildCourtApplication(randomUUID(), randomUUID(), randomUUID(), null);
+        final MasterDefendant templateSubject = template.getSubject().getMasterDefendant();
+        final CourtApplication courtApplication = CourtApplication.courtApplication()
+                .withValuesFrom(template)
+                .withSubject(CourtApplicationParty.courtApplicationParty()
+                        .withValuesFrom(template.getSubject())
+                        .withMasterDefendant(MasterDefendant.masterDefendant()
+                                .withValuesFrom(templateSubject)
+                                .withPersonDefendant(PersonDefendant.personDefendant()
+                                        .withValuesFrom(templateSubject.getPersonDefendant())
+                                        .withBailStatus(bailStatusWithCode("C", "Remanded into Custody"))
+                                        .build())
+                                .build())
+                        .build())
+                .build();
+        final Hearing hearing = Hearing.hearing().withCourtApplications(List.of(courtApplication)).build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(1));
+        assertThat(request.getOffences().get(0).getBailStatus(), is(nullValue()));
+    }
+
+    @Test
+    void shouldKeepCaseDefendantBailStatusFallbackForOffenceSharedWithCourtApplication() {
+        final UUID defendantId = randomUUID();
+        final UUID offenceId = randomUUID();
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(ProsecutionCase.prosecutionCase()
+                        .withDefendants(List.of(Defendant.defendant()
+                                .withId(defendantId)
+                                .withPersonDefendant(PersonDefendant.personDefendant()
+                                        .withBailStatus(bailStatusWithCode("C", "Remanded into Custody"))
+                                        .build())
+                                .withOffences(List.of(Offence.offence().withId(offenceId).build()))
+                                .build()))
+                        .build()))
+                .withCourtApplications(List.of(buildCourtApplication(defendantId, randomUUID(), offenceId, null)))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(1));
+        assertThat(request.getOffences().get(0).getBailStatus(), is(OffenceDto.BailStatusEnum.C));
+    }
+
+    private static BailStatus bailStatusWithCode(final String code, final String description) {
+        return BailStatus.bailStatus()
+                .withId(randomUUID())
+                .withCode(code)
+                .withDescription(description)
+                .build();
+    }
+
+    private static Hearing hearingWithOffence(final Offence offence, final BailStatus defendantBailStatus) {
+        final Defendant defendant = Defendant.defendant()
+                .withId(randomUUID())
+                .withPersonDefendant(PersonDefendant.personDefendant()
+                        .withBailStatus(defendantBailStatus)
+                        .build())
+                .withOffences(List.of(offence))
+                .build();
+        return Hearing.hearing()
+                .withProsecutionCases(List.of(ProsecutionCase.prosecutionCase()
+                        .withDefendants(List.of(defendant))
+                        .build()))
+                .build();
+    }
+
     private static Offence offenceWithBailStatus(final BailStatus bailStatus) {
         return Offence.offence()
                 .withId(randomUUID())
