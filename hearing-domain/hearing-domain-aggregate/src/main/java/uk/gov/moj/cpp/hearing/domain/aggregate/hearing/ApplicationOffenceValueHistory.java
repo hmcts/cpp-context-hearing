@@ -48,10 +48,6 @@ public class ApplicationOffenceValueHistory implements Serializable {
         cloned(applicationId, offenceId).ifPresent(values -> entered.computeIfAbsent(applicationId, id -> new HashMap<>()).put(offenceId, values));
     }
 
-    public boolean holds(final UUID applicationId) {
-        return cloned.containsKey(applicationId);
-    }
-
     public Optional<ApplicationOffenceValues> cloned(final UUID applicationId, final UUID offenceId) {
         return ofNullable(cloned.getOrDefault(applicationId, emptyMap()).get(offenceId));
     }

@@ -216,8 +216,6 @@ public class ResultsSharedDelegate implements Serializable {
                 .orElseGet(Stream::empty);
     }
 
-
-
     private void recordTargetsSharedAndResetTransientTargets() {
         final Collection<Target2> transientValues = this.momento.getTransientTargets().values();
         transientValues.forEach(t -> {

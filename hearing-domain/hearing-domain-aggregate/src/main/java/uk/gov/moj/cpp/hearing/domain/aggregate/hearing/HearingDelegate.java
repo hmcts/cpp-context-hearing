@@ -152,7 +152,7 @@ public class HearingDelegate implements Serializable {
     }
 
     /**
-     * Records the values a STAT DEC application's offences arrive with, so a share can clear or restore them
+     * Records the values a STAT DEC application's offences arrive with, so a share can clear or restore them.
      * Never overwritten by later arrivals of the same application.
      */
     private void recordApplicationArrival(final CourtApplication courtApplication) {

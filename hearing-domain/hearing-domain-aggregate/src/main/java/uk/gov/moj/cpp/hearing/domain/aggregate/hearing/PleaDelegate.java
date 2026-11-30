@@ -70,27 +70,7 @@ public class PleaDelegate implements Serializable {
             this.momento.getAllocationDecision().put(offenceId, pleaUpsert.getPleaModel().getAllocationDecision());
         }
 
-        ofNullable(this.momento.getHearing().getProsecutionCases()).map(Collection::stream).orElseGet(Stream::empty)
-                .flatMap(ps -> ps.getDefendants().stream())
-                .flatMap(d -> d.getOffences().stream())
-                .filter(o -> o.getId().equals(offenceId))
-                .forEach(this::setOffence);
-
-
-        ofNullable(this.momento.getHearing().getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
-                .flatMap(ca -> ofNullable(ca.getCourtApplicationCases()).map(Collection::stream).orElseGet(Stream::empty))
-                .flatMap(c -> ofNullable(c.getOffences()).map(Collection::stream).orElseGet(Stream::empty))
-                .filter(o -> o.getId().equals(offenceId))
-                .forEach(this::setOffence);
-
-
-        ofNullable(this.momento.getHearing().getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
-                .map(CourtApplication::getCourtOrder)
-                .filter(Objects::nonNull)
-                .flatMap(o -> o.getCourtOrderOffences().stream())
-                .map(CourtOrderOffence::getOffence)
-                .filter(o -> o.getId().equals(offenceId))
-                .forEach(this::setOffence);
+        offencesWithId(offenceId).forEach(this::setOffence);
 
         ofNullable(this.momento.getHearing().getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
                 .filter(app -> app.getId().equals(applicationId))

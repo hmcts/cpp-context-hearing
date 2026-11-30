@@ -28,7 +28,6 @@ class ApplicationOffenceValueHistoryTest {
     void arrivalIsRecordedAsClonedAndAsEntered() {
         history.recordArrival(applicationId, offenceId, arrival);
 
-        assertThat(history.holds(applicationId), is(true));
         assertThat(history.cloned(applicationId, offenceId), is(Optional.of(arrival)));
         assertThat(history.entered(applicationId, offenceId), is(Optional.of(arrival)));
     }
@@ -64,7 +63,7 @@ class ApplicationOffenceValueHistoryTest {
         history.recordEntered(offenceId, values -> values.withPlea(plea("NOT_GUILTY")));
 
         assertThat(history.entered(applicationId, offenceId), is(Optional.empty()));
-        assertThat(history.holds(applicationId), is(false));
+        assertThat(history.cloned(applicationId, offenceId), is(Optional.empty()));
     }
 
     @Test
@@ -83,7 +82,6 @@ class ApplicationOffenceValueHistoryTest {
 
         history.reset();
 
-        assertThat(history.holds(applicationId), is(false));
         assertThat(history.cloned(applicationId, offenceId), is(Optional.empty()));
         assertThat(history.entered(applicationId, offenceId), is(Optional.empty()));
     }
