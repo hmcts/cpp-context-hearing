@@ -14,6 +14,7 @@ import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixtur
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.STAT_DEC;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.STAT_DEC_SJP;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.WDRN;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.clonedValuesAdjusted;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.resultsShared;
 
 import uk.gov.justice.core.courts.Offence;
@@ -40,23 +41,6 @@ import org.junit.jupiter.params.provider.ValueSource;
  * a new plea only, as that rule is not yet decided.
  */
 class InheritedConvictionDateTest {
-
-    @ParameterizedTest(name = "guilty verdict on an inherited conviction date - {0}")
-    @EnumSource(SubjectType.class)
-    void guiltyVerdictOnInheritedValuesSetsConvictionDateToVerdictDate(final SubjectType subject) {
-        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
-
-        final List<Object> events = fixture.enterVerdict(0, 0, GUILTY);
-
-        final List<ConvictionDateAdded> added = ofType(events, ConvictionDateAdded.class);
-        assertThat(added, hasSize(1));
-        assertThat(added.get(0).getOffenceId(), is(fixture.offenceId(0, 0)));
-        assertThat(added.get(0).getCourtApplicationId(), is(fixture.applicationId(0)));
-        assertThat(added.get(0).getConvictionDate(), is(fixture.hearingDate()));
-
-        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationOffenceResult(0, 0))));
-        assertThat(fixture.sharedApplicationOffence(shared, 0, 0).getConvictionDate(), is(fixture.hearingDate()));
-    }
 
     @ParameterizedTest(name = "guilty verdict on a STAT DEC ({0}) inherited conviction date is not re-dated")
     @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
@@ -85,15 +69,16 @@ class InheritedConvictionDateTest {
         assertThat(shared.getConvictionDate(), is(fixture.hearingDate()));
     }
 
-    @ParameterizedTest(name = "verdict on selected offences changes only those offences - {0}")
+    @ParameterizedTest(name = "guilty verdict re-dates the inherited conviction date of only that offence - {0}")
     @EnumSource(SubjectType.class)
-    void verdictOnSelectedOffencesChangesOnlyThoseOffences(final SubjectType subject) {
+    void guiltyVerdictOnInheritedValuesSetsConvictionDateOfOnlyThatOffence(final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 2).initiate();
 
-        final List<Object> events = fixture.enterVerdict(0, 0, GUILTY);
+        final List<ConvictionDateAdded> added = ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class);
 
-        assertThat(ofType(events, ConvictionDateAdded.class).stream().map(ConvictionDateAdded::getOffenceId).collect(toList()),
-                is(singletonList(fixture.offenceId(0, 0))));
+        assertThat(added.stream().map(ConvictionDateAdded::getOffenceId).collect(toList()), is(singletonList(fixture.offenceId(0, 0))));
+        assertThat(added.get(0).getCourtApplicationId(), is(fixture.applicationId(0)));
+        assertThat(added.get(0).getConvictionDate(), is(fixture.hearingDate()));
         final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationOffenceResult(0, 0))));
         assertThat(fixture.sharedApplicationOffence(shared, 0, 0).getConvictionDate(), is(fixture.hearingDate()));
         assertUnchangedClonedValues(fixture, shared, 0, 1);
@@ -118,7 +103,7 @@ class InheritedConvictionDateTest {
                         .map(subject -> Arguments.of(result.get()[0], result.get()[1], subject)));
     }
 
-    @ParameterizedTest(name = "reopen resulted {0} with no plea or verdict keeps cloned values - {2}")
+    @ParameterizedTest(name = "reopen resulted {0} with no plea or verdict keeps cloned values and records no adjustment - {2}")
     @MethodSource("reopenApplicationResultsAndSubjects")
     void reopenResultedWithoutPleaOrVerdictKeepsClonedValues(final String shortCode, final UUID resultDefinitionId, final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
@@ -126,6 +111,7 @@ class InheritedConvictionDateTest {
         final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, resultDefinitionId)));
 
         assertUnchangedClonedValues(fixture, resultsShared(events), 0, 0);
+        assertThat(clonedValuesAdjusted(events), is(empty()));
     }
 
     @Test
