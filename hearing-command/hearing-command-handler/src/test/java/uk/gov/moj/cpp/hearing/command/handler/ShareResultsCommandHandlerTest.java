@@ -611,6 +611,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingId(command.getHearingId().toString())
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), eq(hearing))).thenReturn(validationRequest);
+        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(clock.now()).thenReturn(sharedTime);
 
