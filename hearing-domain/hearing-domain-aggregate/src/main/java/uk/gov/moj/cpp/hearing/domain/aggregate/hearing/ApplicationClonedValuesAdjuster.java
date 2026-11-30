@@ -10,7 +10,7 @@ import static java.util.stream.Collectors.toSet;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.applicationTypeCode;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isCloned;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isInheritedConvictionDate;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isShareRuleApplication;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isStatDecApplication;
 import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.CONVICTION_DATE;
 import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.INDICATED_PLEA;
 import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.PLEA;
@@ -76,7 +76,7 @@ class ApplicationClonedValuesAdjuster {
      * already recorded keeps its values.
      */
     static void recordArrival(final ApplicationOffenceValueHistory history, final CourtApplication courtApplication) {
-        if (isShareRuleApplication(courtApplication)) {
+        if (isStatDecApplication(courtApplication)) {
             applicationOffences(courtApplication)
                     .forEach(offence -> history.recordArrival(courtApplication.getId(), offence.getId(), ApplicationOffenceValues.of(offence)));
         }
@@ -96,7 +96,7 @@ class ApplicationClonedValuesAdjuster {
         final List<ApplicationClonedValuesAdjusted> events = new ArrayList<>();
         sharedHearing.setCourtApplications(sharedHearing.getCourtApplications().stream()
                 .map(courtApplication -> {
-                    if (!isShareRuleApplication(courtApplication)) {
+                    if (!isStatDecApplication(courtApplication)) {
                         return courtApplication;
                     }
                     return decidingResult(courtApplication.getId(), hearingDay, resultLines)
@@ -122,7 +122,7 @@ class ApplicationClonedValuesAdjuster {
         }
         return ofNullable(hearing.getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
                 .filter(courtApplication -> courtApplication.getId().equals(applicationId))
-                .filter(courtApplication -> isShareRuleApplication(courtApplication))
+                .filter(courtApplication -> isStatDecApplication(courtApplication))
                 .findFirst()
                 .flatMap(courtApplication -> decidingResultOnOtherDays(applicationId, null)
                         .flatMap(decidingResult -> adjust(hearingId, decidingResult.hearingDay, adjustedTime, courtApplication,

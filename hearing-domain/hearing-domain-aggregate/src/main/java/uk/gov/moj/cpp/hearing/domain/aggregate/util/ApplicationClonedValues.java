@@ -18,7 +18,7 @@ import java.util.UUID;
  * <ul>
  *   <li>Was a value on an application offence cloned from the case, or entered at this hearing?
  *   ({@link #isCloned}, {@link #isInheritedConvictionDate})</li>
- *   <li>Does the application's type fall under these rules? ({@link #isShareRuleApplication} for a
+ *   <li>Does the application's type fall under these rules? ({@link #isStatDecApplication} for a
  *   STAT DEC, {@link #isReopenApplication} for a REOPEN).</li>
  * </ul>
  */
@@ -28,14 +28,14 @@ public final class ApplicationClonedValues {
     private static final String STAT_DEC = "MC80527";
     private static final String STAT_DEC_SJP = "MC80528";
 
-    private static final Set<String> SHARE_RULE_APPLICATION_TYPES = Set.of(STAT_DEC, STAT_DEC_SJP);
+    private static final Set<String> STAT_DEC_APPLICATION_TYPES = Set.of(STAT_DEC, STAT_DEC_SJP);
 
     private ApplicationClonedValues() {
     }
 
-    public static boolean isShareRuleApplication(final CourtApplication courtApplication) {
+    public static boolean isStatDecApplication(final CourtApplication courtApplication) {
         final String applicationTypeCode = applicationTypeCode(courtApplication);
-        return nonNull(applicationTypeCode) && SHARE_RULE_APPLICATION_TYPES.contains(applicationTypeCode);
+        return nonNull(applicationTypeCode) && STAT_DEC_APPLICATION_TYPES.contains(applicationTypeCode);
     }
 
     /**
