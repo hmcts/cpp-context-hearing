@@ -149,6 +149,7 @@ import uk.gov.moj.cpp.hearing.domain.event.HearingTrialType;
 import uk.gov.moj.cpp.hearing.domain.event.HearingTrialVacated;
 import uk.gov.moj.cpp.hearing.domain.event.HearingUnallocated;
 import uk.gov.moj.cpp.hearing.domain.event.HearingUnlocked;
+import uk.gov.moj.cpp.hearing.domain.event.IndicatedPleaUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.InheritedPlea;
 import uk.gov.moj.cpp.hearing.domain.event.InheritedVerdictAdded;
 import uk.gov.moj.cpp.hearing.domain.event.InterpreterIntermediaryAdded;
@@ -231,8 +232,8 @@ public class HearingAggregate implements Aggregate {
     // field initialisers, so a snapshot written before those fields existed would restore with a
     // null delegate and NPE on the first PTPH command. A changed id makes the framework discard
     // such a snapshot and rebuild from the event stream instead.
-    // Bumped again for the CHD-3381 application-offence snapshot and cloned-value adjustment state.
-    private static final long serialVersionUID = -6059812881894748594L;
+    // Bumped again for the STAT DEC application offence value history.
+    private static final long serialVersionUID = -6059812881894748595L;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HearingAggregate.class);
 
@@ -315,6 +316,7 @@ public class HearingAggregate implements Aggregate {
                 when(HearingDetailChanged.class).apply(hearingDelegate::handleHearingDetailChanged),
                 when(InheritedPlea.class).apply(pleaDelegate::handleInheritedPlea),
                 when(PleaUpsert.class).apply(pleaDelegate::handlePleaUpsert),
+                when(IndicatedPleaUpdated.class).apply(pleaDelegate::handleIndicatedPleaUpdated),
                 when(ProsecutionCounselAdded.class).apply(prosecutionCounselDelegate::handleProsecutionCounselAdded),
                 when(ProsecutionCounselRemoved.class).apply(prosecutionCounselDelegate::handleProsecutionCounselRemoved),
                 when(ProsecutionCounselUpdated.class).apply(prosecutionCounselDelegate::handleProsecutionCounselUpdated),
@@ -592,7 +594,16 @@ public class HearingAggregate implements Aggregate {
             return warnEventIgnored(hearingId, "extend");
         }
 
-        return apply(this.hearingDelegate.extend(hearingId, hearingDays, courtCentre, jurisdictionType, courtApplication, prosecutionCases, shadowListedOffences));
+        final List<Object> events = apply(this.hearingDelegate.extend(hearingId, hearingDays, courtCentre, jurisdictionType, courtApplication, prosecutionCases, shadowListedOffences))
+                .collect(toList());
+        if (nonNull(courtApplication) && isApplicationShared(courtApplication.getId())) {
+            apply(this.resultsSharedDelegate.reapplyClonedValuesAdjustment(hearingId, courtApplication.getId(), now())).forEach(events::add);
+        }
+        return events.stream();
+    }
+
+    private boolean isApplicationShared(final UUID applicationId) {
+        return hearingDaySharedApplicationsMap.values().stream().anyMatch(applicationIds -> applicationIds.contains(applicationId));
     }
 
 

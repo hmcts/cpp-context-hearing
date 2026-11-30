@@ -32,12 +32,20 @@ public class ConvictionDateDelegate implements Serializable {
 
         updateConvictionDate(convictionDateAdded.getOffenceId(), convictionDateAdded.getConvictionDate(), convictionDateAdded.getCourtApplicationId());
         this.momento.getConvictionDates().put(convictionDateId, convictionDateAdded.getConvictionDate());
+        recordEnteredConvictionDate(convictionDateAdded.getOffenceId(), convictionDateAdded.getConvictionDate());
     }
 
     public void handleConvictionDateRemoved(final ConvictionDateRemoved convictionDateRemoved) {
         final UUID convictionDateId = ofNullable(convictionDateRemoved.getOffenceId()).orElse(convictionDateRemoved.getCourtApplicationId());
         updateConvictionDate(convictionDateRemoved.getOffenceId(), null, convictionDateRemoved.getCourtApplicationId());
         this.momento.getConvictionDates().remove(convictionDateId);
+        recordEnteredConvictionDate(convictionDateRemoved.getOffenceId(), null);
+    }
+
+    private void recordEnteredConvictionDate(final UUID offenceId, final LocalDate convictionDate) {
+        if (offenceId != null) {
+            this.momento.getApplicationOffenceValueHistory().recordEntered(offenceId, values -> values.withConvictionDate(convictionDate));
+        }
     }
 
     private void updateConvictionDate(final UUID offenceId, final LocalDate convictionDate, UUID courtApplicationId) {

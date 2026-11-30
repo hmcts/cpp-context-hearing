@@ -34,15 +34,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * CHD-3370 - on REOPEN application offences, the conviction date follows a plea or verdict entered
+ * On REOPEN application offences, the conviction date follows a plea or verdict entered
  * at the hearing over the values cloned from the case, and the application result never changes them. The
- * rule is REOPEN only: CHD-3361 (STAT DEC) has no acceptance criterion for it. Each AC runs for an individual
- * and a company subject (CHD-3370 AC11). Not covered: CHD-3370 AC7 (new plea only), still TBC
- * in the ticket.
+ * rule is REOPEN only, not STAT DEC. Each case runs for an individual and a company subject. Not covered:
+ * a new plea only, as that rule is not yet decided.
  */
 class InheritedConvictionDateTest {
 
-    @ParameterizedTest(name = "CHD-3370 AC8 guilty verdict on an inherited conviction date - {0}")
+    @ParameterizedTest(name = "guilty verdict on an inherited conviction date - {0}")
     @EnumSource(SubjectType.class)
     void guiltyVerdictOnInheritedValuesSetsConvictionDateToVerdictDate(final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
@@ -62,13 +61,13 @@ class InheritedConvictionDateTest {
     @ParameterizedTest(name = "guilty verdict on a STAT DEC ({0}) inherited conviction date is not re-dated")
     @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
     void guiltyVerdictOnAStatDecInheritedConvictionDateDoesNotReDateIt(final String applicationType) {
-        // the rule is REOPEN only: CHD-3361 has no acceptance criterion for it
+        // the rule is REOPEN only
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(applicationType, SubjectType.INDIVIDUAL, 1).initiate();
 
         assertThat(ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class), is(empty()));
     }
 
-    @ParameterizedTest(name = "CHD-3370 AC10 Proved SJP offence, guilty plea and verdict entered - {0}")
+    @ParameterizedTest(name = "Proved SJP offence, guilty plea and verdict entered - {0}")
     @EnumSource(SubjectType.class)
     void guiltyPleaAndVerdictOnAProvedSjpOffenceSetTheConvictionDateToTheHearingDate(final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedProvedSjpOffences()
@@ -86,7 +85,7 @@ class InheritedConvictionDateTest {
         assertThat(shared.getConvictionDate(), is(fixture.hearingDate()));
     }
 
-    @ParameterizedTest(name = "CHD-3370 AC3 verdict on selected offences changes only those offences - {0}")
+    @ParameterizedTest(name = "verdict on selected offences changes only those offences - {0}")
     @EnumSource(SubjectType.class)
     void verdictOnSelectedOffencesChangesOnlyThoseOffences(final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 2).initiate();
@@ -100,7 +99,7 @@ class InheritedConvictionDateTest {
         assertUnchangedClonedValues(fixture, shared, 0, 1);
     }
 
-    @ParameterizedTest(name = "CHD-3370 AC2 sentence-only change keeps cloned values - {0}")
+    @ParameterizedTest(name = "sentence-only change keeps cloned values - {0}")
     @EnumSource(SubjectType.class)
     void sentenceOnlyChangeKeepsClonedValues(final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
@@ -119,7 +118,7 @@ class InheritedConvictionDateTest {
                         .map(subject -> Arguments.of(result.get()[0], result.get()[1], subject)));
     }
 
-    @ParameterizedTest(name = "CHD-3370 AC4 reopen resulted {0} with no plea or verdict keeps cloned values - {2}")
+    @ParameterizedTest(name = "reopen resulted {0} with no plea or verdict keeps cloned values - {2}")
     @MethodSource("reopenApplicationResultsAndSubjects")
     void reopenResultedWithoutPleaOrVerdictKeepsClonedValues(final String shortCode, final UUID resultDefinitionId, final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
@@ -147,7 +146,7 @@ class InheritedConvictionDateTest {
 
     @Test
     void verdictPassedOnFromAnAssociatedHearingDoesNotReDateTheInheritedConvictionDate() {
-        // CHD-3370 AC8: the legal adviser enters the verdict at this hearing (hearing.update-verdict); a verdict
+        // the legal adviser enters the verdict at this hearing (hearing.update-verdict); a verdict
         // passed on from an associated hearing is not that
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1).initiate();
 
@@ -156,7 +155,7 @@ class InheritedConvictionDateTest {
 
     @Test
     void applicationOffenceSharingACaseOffenceIdLeavesTheCaseOffenceConvictionDateAlone() {
-        // CHD-3370 AC8 (original case offence unaffected): when ids collide, the conviction-date event would
+        // the original case offence is unaffected: when ids collide, the conviction-date event would
         // land on the case offence
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1)
                 .withCaseOffenceCarryingValues().withApplicationOffenceSharingCaseOffenceId().initiate();

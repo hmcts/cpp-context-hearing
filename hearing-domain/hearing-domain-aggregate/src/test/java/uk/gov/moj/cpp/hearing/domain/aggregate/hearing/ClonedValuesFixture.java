@@ -16,12 +16,15 @@ import uk.gov.justice.core.courts.CourtApplicationType;
 import uk.gov.justice.core.courts.DelegatedPowers;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.HearingDay;
+import uk.gov.justice.core.courts.IndicatedPlea;
+import uk.gov.justice.core.courts.IndicatedPleaValue;
 import uk.gov.justice.core.courts.LegalEntityDefendant;
 import uk.gov.justice.core.courts.MasterDefendant;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.PleaModel;
+import uk.gov.justice.core.courts.Source;
 import uk.gov.justice.core.courts.Verdict;
 import uk.gov.justice.core.courts.VerdictType;
 import uk.gov.justice.domain.annotation.Event;
@@ -30,6 +33,7 @@ import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
 import uk.gov.moj.cpp.hearing.domain.event.ApplicationDetailChanged;
 import uk.gov.moj.cpp.hearing.domain.event.HearingInitiated;
+import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV3;
 
 import java.time.LocalDate;
@@ -39,11 +43,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Builds a hearing whose application offences carry plea, verdict and conviction date cloned
+ * Builds a hearing whose application offences carry plea, indicated plea, verdict and conviction date cloned
  * from an earlier hearing (STAT DEC / reopen), and drives it through the HearingAggregate.
  * Contains no real case data - every identifier is random.
  */
@@ -62,7 +67,7 @@ final class ClonedValuesFixture {
     static final String GUILTY = "GUILTY";
     static final String NOT_GUILTY = "NOT_GUILTY";
     static final String CLONED_VALUES_ADJUSTED = "hearing.events.application-cloned-values-adjusted";
-    /** Synthetic stand-in for the reference-data 'Proved SJP' verdict category type, which CHD-3370 AC10 does not depend on. */
+    /** Synthetic stand-in for the reference-data 'Proved SJP' verdict category type, which the rule does not depend on. */
     static final String PROVED_SJP = "TEST-PROVED-SJP";
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapperProducer().objectMapper();
@@ -74,6 +79,8 @@ final class ClonedValuesFixture {
     private final List<CourtApplication> applications = new ArrayList<>();
     private final java.util.Set<UUID> joiningAtShare = new java.util.HashSet<>();
     private final List<Object> appliedEvents = new ArrayList<>();
+    // each applied event as stored: JSON taken when it was applied, before later events change shared objects
+    private final List<StoredEvent> storedEvents = new ArrayList<>();
     private final DelegatedPowers courtClerk = DelegatedPowers.delegatedPowers()
             .withUserId(randomUUID()).withFirstName(STRING.next()).withLastName(STRING.next()).build();
 
@@ -85,6 +92,7 @@ final class ClonedValuesFixture {
     private boolean caseOffenceWithValues;
     private boolean applicationOffenceSharesCaseOffenceId;
     private boolean clonedFromProvedSjp;
+    private boolean clonedIndicatedGuiltyPlea;
     private ClonedPleaDate clonedPleaDate = ClonedPleaDate.BEFORE_APPLICATION;
 
     enum ClonedPleaDate {BEFORE_APPLICATION, SAME_DAY_AS_APPLICATION, NONE}
@@ -138,6 +146,15 @@ final class ClonedValuesFixture {
         return this;
     }
 
+    /**
+     * Cloned from an either-way offence with an Indicated guilty plea only: no plea, no verdict, and the
+     * conviction date derived from the indicated plea.
+     */
+    ClonedValuesFixture withClonedIndicatedGuiltyPlea() {
+        this.clonedIndicatedGuiltyPlea = true;
+        return this;
+    }
+
     ClonedValuesFixture withClonedPleaDate(final ClonedPleaDate clonedPleaDate) {
         this.clonedPleaDate = clonedPleaDate;
         return this;
@@ -169,8 +186,12 @@ final class ClonedValuesFixture {
         applications.forEach(application -> {
             application.setApplicationReceivedDate(applicationReceivedDate);
             application.getCourtApplicationCases().get(0).getOffences().forEach(offence -> {
-                offence.setPlea(clonedFromProvedSjp ? null : clonedPlea(offence.getId()));
-                offence.setVerdict(verdict(offence.getId(), originatingHearingId, originalConvictionDate, clonedFromProvedSjp ? PROVED_SJP : GUILTY));
+                if (clonedIndicatedGuiltyPlea) {
+                    offence.setIndicatedPlea(indicatedPlea(offence.getId(), originatingHearingId, originalConvictionDate, IndicatedPleaValue.INDICATED_GUILTY));
+                } else {
+                    offence.setPlea(clonedFromProvedSjp ? null : clonedPlea(offence.getId()));
+                    offence.setVerdict(verdict(offence.getId(), originatingHearingId, originalConvictionDate, clonedFromProvedSjp ? PROVED_SJP : GUILTY));
+                }
                 offence.setConvictionDate(originalConvictionDate);
             });
         });
@@ -182,7 +203,8 @@ final class ClonedValuesFixture {
             caseOffence.setConvictionDate(originalConvictionDate);
         }
 
-        record(aggregate.apply(java.util.stream.Stream.of(new HearingInitiated(hearing))));
+        // the aggregate holds and changes the hearing it is given: give it a copy, as the event store would
+        record(aggregate.apply(java.util.stream.Stream.of(new HearingInitiated(copy(hearing, Hearing.class)))));
         return this;
     }
 
@@ -193,7 +215,7 @@ final class ClonedValuesFixture {
 
     /** The same hearing initiated again (re-listing): earlier share state for its applications must not carry over. */
     List<Object> reinitiate() {
-        return record(aggregate.apply(java.util.stream.Stream.of(new HearingInitiated(hearing))));
+        return record(aggregate.apply(java.util.stream.Stream.of(new HearingInitiated(copy(hearing, Hearing.class)))));
     }
 
     List<Object> enterCaseOffenceVerdict(final String categoryType) {
@@ -231,6 +253,22 @@ final class ClonedValuesFixture {
         return offences.size() - 1;
     }
 
+    List<Object> enterIndicatedPlea(final int application, final int offence, final IndicatedPleaValue indicatedPleaValue) {
+        final UUID offenceId = offenceId(application, offence);
+        return record(aggregate.updatePlea(hearing.getId(), PleaModel.pleaModel()
+                .withOffenceId(offenceId)
+                .withIndicatedPlea(indicatedPlea(offenceId, null, hearingDate, indicatedPleaValue))
+                .build(), guiltyPleaTypes()));
+    }
+
+    /**
+     * Progression re-sends the application through hearing.command.extend-hearing, its offences carrying the
+     * values cloned from the case again.
+     */
+    List<Object> extendWithApplication(final int application) {
+        return record(aggregate.extend(hearing.getId(), null, null, null, copy(applications.get(application), CourtApplication.class), null, null));
+    }
+
     List<Object> enterPlea(final int application, final int offence, final String pleaValue) {
         final UUID offenceId = offenceId(application, offence);
         return record(aggregate.updatePlea(hearing.getId(), PleaModel.pleaModel()
@@ -252,13 +290,13 @@ final class ClonedValuesFixture {
     }
 
     /**
-     * A share made before CHD-3381 was deployed: the same results, but the hearing is shared as held
+     * A share made before this rule was deployed: the same results, but the hearing is shared as held
      * (no clearing, no adjustment event) - what a historic results-shared-v3 in the stream looks like.
      */
     List<Object> sharePreDeploy(final List<SharedResultsCommandResultLineV2> resultLines) {
         final ResultsSharedDelegate delegate = getValueOfField(aggregate, "resultsSharedDelegate", ResultsSharedDelegate.class);
         final HearingAggregateMomento momento = getValueOfField(aggregate, "momento", HearingAggregateMomento.class);
-        final Hearing asHeld = momento.getHearing();
+        final Hearing asHeld = copy(momento.getHearing(), Hearing.class);
         final ResultsSharedV3 shared = resultsShared(delegate.shareResultForDay(hearing.getId(), courtClerk, ZonedDateTime.now(), resultLines,
                 emptyList(), emptyList(), null, hearingDay(0), 1).collect(toList()));
         final ResultsSharedV3 historic = ResultsSharedV3.builder()
@@ -286,6 +324,7 @@ final class ClonedValuesFixture {
     private List<Object> record(final java.util.stream.Stream<Object> events) {
         final List<Object> emitted = events.collect(toList());
         appliedEvents.addAll(emitted);
+        emitted.forEach(event -> storedEvents.add(new StoredEvent(event)));
         return emitted;
     }
 
@@ -385,13 +424,28 @@ final class ClonedValuesFixture {
                 .findFirst().orElseThrow(() -> new AssertionError("case offence missing from shared hearing"));
     }
 
-    /** The application offence as held in aggregate state (work order design D1: stays as entered). */
+    /** The application offence as held on the aggregate's hearing. */
     Offence aggregateApplicationOffence(final int application, final int offence) {
-        final HearingAggregateMomento momento = getValueOfField(aggregate, "momento", HearingAggregateMomento.class);
-        return applicationOffence(momento.getHearing(), application, offence);
+        return applicationOffence(momento().getHearing(), application, offence);
     }
 
-    /** A fresh aggregate rebuilt by replaying every event applied so far. */
+    /** The offence's current values in the aggregate's plea, indicated plea, verdict and conviction date maps. */
+    ApplicationOffenceValues aggregateCurrentValues(final int application, final int offence) {
+        final UUID offenceId = offenceId(application, offence);
+        final HearingAggregateMomento momento = momento();
+        return new ApplicationOffenceValues(momento.getPleas().get(offenceId), momento.getIndicatedPlea().get(offenceId),
+                momento.getVerdicts().get(offenceId), momento.getConvictionDates().get(offenceId));
+    }
+
+    ApplicationOffenceValueHistory history() {
+        return momento().getApplicationOffenceValueHistory();
+    }
+
+    private HearingAggregateMomento momento() {
+        return getValueOfField(aggregate, "momento", HearingAggregateMomento.class);
+    }
+
+    /** A fresh aggregate rebuilt by replaying every event applied so far, read back as stored. */
     ClonedValuesFixture replayed() {
         final ClonedValuesFixture copy = new ClonedValuesFixture();
         copy.applications.addAll(applications);
@@ -399,8 +453,34 @@ final class ClonedValuesFixture {
         copy.hearingDate = hearingDate;
         copy.originatingHearingId = originatingHearingId;
         copy.originalConvictionDate = originalConvictionDate;
-        appliedEvents.forEach(copy.aggregate::apply);
+        storedEvents.forEach(storedEvent -> copy.aggregate.apply(storedEvent.read()));
         return copy;
+    }
+
+    private static <T> T copy(final T value, final Class<T> type) {
+        return OBJECT_MAPPER.convertValue(OBJECT_MAPPER.valueToTree(value), type);
+    }
+
+    private static final class StoredEvent {
+        private final Class<?> type;
+        private final String json;
+
+        private StoredEvent(final Object event) {
+            this.type = event.getClass();
+            try {
+                this.json = OBJECT_MAPPER.writeValueAsString(event);
+            } catch (final JsonProcessingException e) {
+                throw new IllegalStateException("cannot store " + type.getSimpleName(), e);
+            }
+        }
+
+        private Object read() {
+            try {
+                return OBJECT_MAPPER.readValue(json, type);
+            } catch (final JsonProcessingException e) {
+                throw new IllegalStateException("cannot read " + type.getSimpleName(), e);
+            }
+        }
     }
 
     private Offence applicationOffence(final Hearing source, final int application, final int offence) {
@@ -463,6 +543,17 @@ final class ClonedValuesFixture {
                 .withOriginatingHearingId(originatingHearingId)
                 .withPleaDate(pleaDate)
                 .withPleaValue(pleaValue)
+                .build();
+    }
+
+    private static IndicatedPlea indicatedPlea(final UUID offenceId, final UUID originatingHearingId, final LocalDate indicatedPleaDate,
+                                               final IndicatedPleaValue indicatedPleaValue) {
+        return IndicatedPlea.indicatedPlea()
+                .withOffenceId(offenceId)
+                .withOriginatingHearingId(originatingHearingId)
+                .withIndicatedPleaDate(indicatedPleaDate)
+                .withIndicatedPleaValue(indicatedPleaValue)
+                .withSource(Source.IN_COURT)
                 .build();
     }
 

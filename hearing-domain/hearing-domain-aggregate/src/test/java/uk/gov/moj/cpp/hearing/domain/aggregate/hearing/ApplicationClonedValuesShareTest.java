@@ -11,6 +11,8 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static uk.gov.justice.core.courts.IndicatedPleaValue.INDICATED_GUILTY;
+import static uk.gov.justice.core.courts.IndicatedPleaValue.INDICATED_NOT_GUILTY;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedPleaDate.NONE;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedPleaDate.SAME_DAY_AS_APPLICATION;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.DISM;
@@ -32,6 +34,8 @@ import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixtur
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.SubjectType;
+import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationClonedValuesAdjusted;
+import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV3;
 
 import java.time.ZonedDateTime;
@@ -50,10 +54,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * CHD-3361 (STAT DEC) - at hearing.command.share-days-results the shared copy of a STAT DEC application's
- * cloned offences is cleared when granted and restored when not granted. Each system adjustment is recorded
- * as hearing.events.application-cloned-values-adjusted (no Jira AC), and aggregate state keeps the values as
- * entered (work order design D1).
+ * At hearing.command.share-days-results a STAT DEC application's cloned plea, indicated plea,
+ * verdict and conviction date are cleared when granted and restored when not granted. Each system adjustment is
+ * recorded as hearing.events.application-cloned-values-adjusted, which changes aggregate state: the aggregate holds
+ * what was shared.
  */
 class ApplicationClonedValuesShareTest {
 
@@ -67,7 +71,7 @@ class ApplicationClonedValuesShareTest {
                     Arguments.of(type, "STDEC", List.of(STDEC))));
         }
 
-        @ParameterizedTest(name = "CHD-3361 AC2, AC7, AC15 {1} on {0} clears every cloned offence")
+        @ParameterizedTest(name = "{1} on {0} clears every cloned offence")
         @MethodSource("grantResults")
         void grantClearsClonedPleaVerdictAndConvictionDate(final String type, final String label, final List<UUID> results) {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(type, SubjectType.INDIVIDUAL, 2).initiate();
@@ -80,7 +84,7 @@ class ApplicationClonedValuesShareTest {
             assertCleared(fixture.sharedApplicationOffence(shared, 0, 1));
         }
 
-        @ParameterizedTest(name = "CHD-3361 AC4, scenario 3.1 adviser's not-guilty plea on offence 1 is kept on grant - {0}")
+        @ParameterizedTest(name = "adviser's not-guilty plea on offence 1 is kept on grant - {0}")
         @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
         void enteredPleaIsKeptAndOtherClonedValuesClearedOnGrant(final String type) {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(type, SubjectType.INDIVIDUAL, 2).initiate();
@@ -97,12 +101,12 @@ class ApplicationClonedValuesShareTest {
             assertCleared(fixture.sharedApplicationOffence(shared, 0, 1));
         }
 
-        @ParameterizedTest(name = "CHD-3361 AC8 adjourned with no application result keeps cloned values - {0}")
+        @ParameterizedTest(name = "adjourned with no application result keeps cloned values - {0}")
         @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
         void adjournedWithoutApplicationResultKeepsClonedValues(final String type) {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(type, SubjectType.INDIVIDUAL, 1).initiate();
 
-            // ADJ result definition id is not in the work order; any non-outcome application result is a no-op.
+            // any application result other than a grant or refusal is a no-op
             final List<Object> events = fixture.share(asList(fixture.applicationResult(0, randomUUID()), fixture.applicationOffenceResult(0, 0)));
 
             assertClonedValuesPresent(fixture, fixture.sharedApplicationOffence(resultsShared(events), 0, 0));
@@ -121,7 +125,7 @@ class ApplicationClonedValuesShareTest {
             assertThat(caseOffence.getConvictionDate(), is(fixture.originalConvictionDate()));
         }
 
-        @ParameterizedTest(name = "CHD-3361 AC11, AC12 only the granted STAT DEC subject's cloned offences change - {0}")
+        @ParameterizedTest(name = "only the granted STAT DEC subject's cloned offences change - {0}")
         @EnumSource(value = SubjectType.class)
         void onlyTheGrantedApplicationsOffencesChange(final SubjectType subject) {
             final SubjectType otherSubject = subject == SubjectType.INDIVIDUAL ? SubjectType.COMPANY : SubjectType.INDIVIDUAL;
@@ -152,7 +156,7 @@ class ApplicationClonedValuesShareTest {
 
         @Test
         void pleaDatedOnTheApplicationReceivedDateIsTreatedAsHearingEnteredAndKept() {
-            // work order OQ-6 working assumption: same-day boundary is hearing-entered (rule is strictly "earlier than").
+            // same-day boundary is hearing-entered (the rule is strictly "earlier than")
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedPleaDate(SAME_DAY_AS_APPLICATION)
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
 
@@ -165,7 +169,7 @@ class ApplicationClonedValuesShareTest {
 
         @Test
         void datelessMigratedPleaIsTreatedAsClonedAndCleared() {
-            // work order OQ-7 working assumption: a dateless plea from another hearing is cloned.
+            // a dateless plea from another hearing is cloned
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedPleaDate(NONE)
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
 
@@ -175,21 +179,24 @@ class ApplicationClonedValuesShareTest {
         }
 
         @Test
-        void aggregateKeepsTheValuesAsEnteredAfterAGrantIsShared() {
+        void aggregateHoldsWhatWasSharedAfterAGrantLiveAndOnReplay() {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 2).initiate();
             fixture.enterPlea(0, 0, NOT_GUILTY);
 
-            fixture.share(singletonList(fixture.applicationResult(0, G)));
+            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
 
-            assertAggregateStateAsEntered(fixture);
-            assertAggregateStateAsEntered(fixture.replayed());
+            assertAggregateHoldsShared(fixture, shared);
+            assertAggregateHoldsShared(fixture.replayed(), shared);
         }
 
-        private void assertAggregateStateAsEntered(final ClonedValuesFixture fixture) {
-            final Offence entered = fixture.aggregateApplicationOffence(0, 0);
-            assertThat(entered.getPlea().getPleaValue(), is(NOT_GUILTY));
-            assertThat(entered.getVerdict(), is(notNullValue()));
-            assertClonedValuesPresent(fixture, fixture.aggregateApplicationOffence(0, 1));
+        private void assertAggregateHoldsShared(final ClonedValuesFixture fixture, final ResultsSharedV3 shared) {
+            for (int offence = 0; offence < 2; offence++) {
+                final ApplicationOffenceValues sharedValues = ApplicationOffenceValues.of(fixture.sharedApplicationOffence(shared, 0, offence));
+                assertThat(ApplicationOffenceValues.of(fixture.aggregateApplicationOffence(0, offence)), is(sharedValues));
+                assertThat(fixture.aggregateCurrentValues(0, offence), is(sharedValues));
+            }
+            assertThat(fixture.aggregateCurrentValues(0, 0).getPlea().getPleaValue(), is(NOT_GUILTY));
+            assertThat(fixture.aggregateCurrentValues(0, 1), is(ApplicationOffenceValues.NONE));
         }
     }
 
@@ -200,7 +207,7 @@ class ApplicationClonedValuesShareTest {
             return Stream.of(Arguments.of("RFSD", RFSD), Arguments.of("DISM", DISM), Arguments.of("WDRN", WDRN));
         }
 
-        @ParameterizedTest(name = "CHD-3361 AC5, AC6 {0} restores the case values on every cloned offence")
+        @ParameterizedTest(name = "{0} restores the case values on every cloned offence")
         @MethodSource("notGrantedResults")
         void notGrantedRestoresClonedValuesOverAnEnteredPlea(final String label, final UUID result) {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 2).initiate();
@@ -212,7 +219,7 @@ class ApplicationClonedValuesShareTest {
             assertClonedValuesPresent(fixture, fixture.sharedApplicationOffence(shared, 0, 1));
         }
 
-        @ParameterizedTest(name = "CHD-3361 AC14 grant amended to RFSD and reshared restores cloned values and records it - {0}")
+        @ParameterizedTest(name = "grant amended to RFSD and reshared restores cloned values and records it - {0}")
         @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
         void grantAmendedToRefusalRestoresClonedValuesAndAppendsOneRestoredEvent(final String type) {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(type, SubjectType.INDIVIDUAL, 1).initiate();
@@ -243,7 +250,7 @@ class ApplicationClonedValuesShareTest {
 
         @Test
         void offenceAddedToTheApplicationAfterInitiationIsRestoredWhenNotGranted() {
-            // CHD-3361 AC6 (review finding): the restore covers offences that join the application after initiation
+            // the restore covers offences that join the application after initiation
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             final int added = fixture.addClonedOffenceToApplication(0);
             fixture.enterPlea(0, added, NOT_GUILTY);
@@ -254,20 +261,64 @@ class ApplicationClonedValuesShareTest {
         }
 
         @Test
-        void grantedApplicationJoiningAtShareKeepsItsValuesAndIsRestoredWhenAmendedToRefusal() {
-            // CHD-3361 AC14 (review finding M2): an application that first arrives with the share has no as-loaded snapshot
+        void grantedApplicationJoiningAtShareIsClearedAndRestoredWhenAmendedToRefusal() {
+            // an application that first arrives with the share records its arrival values from the adjustment
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplicationJoiningAtShare(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             final UUID grantLineId = randomUUID();
             assertCleared(fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G, grantLineId, false, null)))), 0, 0));
 
-            // the aggregate holds the values the application arrived with, live and rebuilt from the events
-            assertClonedValuesPresent(fixture, fixture.aggregateApplicationOffence(0, 0));
-            final ClonedValuesFixture replayed = fixture.replayed();
-            assertClonedValuesPresent(replayed, replayed.aggregateApplicationOffence(0, 0));
+            assertCleared(fixture.aggregateApplicationOffence(0, 0));
+            assertThat(fixture.history().cloned(fixture.applicationId(0), fixture.offenceId(0, 0)).isPresent(), is(true));
 
+            // rebuilt from the events, the replayed aggregate restores the arrival values too
+            final ClonedValuesFixture replayed = fixture.replayed();
             final ResultsSharedV3 reshared = resultsShared(fixture.share(amendGrantToRefusal(fixture, grantLineId)));
+            final ResultsSharedV3 resharedAfterReplay = resultsShared(replayed.share(amendGrantToRefusal(replayed, grantLineId)));
 
             assertClonedValuesPresent(fixture, fixture.sharedApplicationOffence(reshared, 0, 0));
+            assertClonedValuesPresent(fixture, fixture.aggregateApplicationOffence(0, 0));
+            assertClonedValuesPresent(replayed, replayed.sharedApplicationOffence(resharedAfterReplay, 0, 0));
+        }
+
+        @Test
+        void refusalDiscardsTheAdvisersPleaAndALaterGrantClearsEverything() {
+            // a refusal discards the values entered at the hearing
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 2).initiate();
+            fixture.enterPlea(0, 0, NOT_GUILTY);
+            final UUID refusalLineId = randomUUID();
+
+            final ResultsSharedV3 refused = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, RFSD, refusalLineId, false, null))));
+
+            assertClonedValuesPresent(fixture, fixture.sharedApplicationOffence(refused, 0, 0));
+            assertClonedValuesPresent(fixture, fixture.aggregateApplicationOffence(0, 0));
+            assertThat(fixture.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.of(fixture.sharedApplicationOffence(refused, 0, 0))));
+
+            final ZonedDateTime amendedAt = ZonedDateTime.now();
+            final ResultsSharedV3 granted = resultsShared(fixture.share(asList(
+                    fixture.applicationResult(0, RFSD, refusalLineId, true, amendedAt),
+                    fixture.applicationResult(0, G, randomUUID(), false, amendedAt))));
+
+            assertCleared(fixture.sharedApplicationOffence(granted, 0, 0));
+            assertCleared(fixture.sharedApplicationOffence(granted, 0, 1));
+            assertCleared(fixture.aggregateApplicationOffence(0, 0));
+            assertThat(fixture.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.NONE));
+        }
+
+        @Test
+        void grantAmendedToRefusalLeavesTheAggregateHoldingTheRestoredValuesLiveAndOnReplay() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            final UUID grantLineId = randomUUID();
+            fixture.share(singletonList(fixture.applicationResult(0, G, grantLineId, false, null)));
+
+            final ResultsSharedV3 restored = resultsShared(fixture.share(amendGrantToRefusal(fixture, grantLineId)));
+
+            final ApplicationOffenceValues shared = ApplicationOffenceValues.of(fixture.sharedApplicationOffence(restored, 0, 0));
+            for (final ClonedValuesFixture aggregate : List.of(fixture, fixture.replayed())) {
+                assertClonedValuesPresent(aggregate, aggregate.aggregateApplicationOffence(0, 0));
+                assertThat(aggregate.aggregateCurrentValues(0, 0), is(shared));
+                assertThat(aggregate.history().entered(aggregate.applicationId(0), aggregate.offenceId(0, 0)),
+                        is(aggregate.history().cloned(aggregate.applicationId(0), aggregate.offenceId(0, 0))));
+            }
         }
     }
 
@@ -317,8 +368,8 @@ class ApplicationClonedValuesShareTest {
         }
 
         @Test
-        void regrantAfterAGrantWasAmendedToAnAdjournmentRecordsTheClear() {
-            // review finding (Major): every system clear is recorded, including one following a share with no outcome
+        void grantAmendedToAnAdjournmentStaysClearedWithNoEvent() {
+            // a grant amended to an adjournment stays cleared; a later regrant has nothing left to clear
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             final UUID grantLineId = randomUUID();
             final UUID adjournmentLineId = randomUUID();
@@ -326,27 +377,28 @@ class ApplicationClonedValuesShareTest {
             final ZonedDateTime amendedAt = ZonedDateTime.now();
             final ZonedDateTime regrantedAt = amendedAt.plusMinutes(1);
             fixture.share(singletonList(fixture.applicationResult(0, G, grantLineId, false, null)));
-            fixture.share(asList(
+
+            final List<Object> adjourned = fixture.share(asList(
                     fixture.applicationResult(0, G, grantLineId, true, amendedAt),
                     fixture.applicationResult(0, adjournment, adjournmentLineId, false, amendedAt)));
 
-            final List<Object> events = fixture.share(asList(
+            assertCleared(fixture.sharedApplicationOffence(resultsShared(adjourned), 0, 0));
+            assertCleared(fixture.aggregateApplicationOffence(0, 0));
+            assertThat(fixture.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.NONE));
+            assertThat(clonedValuesAdjusted(adjourned), is(empty()));
+
+            final List<Object> regranted = fixture.share(asList(
                     fixture.applicationResult(0, G, grantLineId, true, amendedAt),
                     fixture.applicationResult(0, adjournment, adjournmentLineId, true, regrantedAt),
                     fixture.applicationResult(0, G, randomUUID(), false, regrantedAt)));
 
-            assertCleared(fixture.sharedApplicationOffence(resultsShared(events), 0, 0));
-            final List<JsonNode> adjusted = clonedValuesAdjusted(events);
-            assertThat(adjusted, hasSize(1));
-            assertThat(adjusted.get(0).path("adjustment").asText(), is("CLEARED"));
-            final JsonNode offence = offenceEntry(adjusted.get(0), fixture.offenceId(0, 0));
-            assertThat(fieldsChanged(offence), containsInAnyOrder("plea", "verdict", "convictionDate"));
-            assertThat(offence.path("previous").path("plea").path("pleaValue").asText(), is(GUILTY));
+            assertCleared(fixture.sharedApplicationOffence(resultsShared(regranted), 0, 0));
+            assertThat(clonedValuesAdjusted(regranted), is(empty()));
         }
 
         @Test
         void firstReshareAfterDeployRecordsTheClearOfAGrantSharedBeforeDeploy() {
-            // review finding M1: a STAT DEC already shared as granted before deploy has no recorded clear
+            // a STAT DEC already shared as granted before deploy has no recorded clear
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             final List<SharedResultsCommandResultLineV2> grant = singletonList(fixture.applicationResult(0, G));
             fixture.sharePreDeploy(grant);
@@ -362,6 +414,7 @@ class ApplicationClonedValuesShareTest {
 
         @Test
         void grantResharedAfterTheAdviserEntersAPleaRecordsNoSystemChange() {
+            // the plea and conviction-date rules act on the cleared values the adviser sees
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             final List<SharedResultsCommandResultLineV2> grant = singletonList(fixture.applicationResult(0, G));
             fixture.share(grant);
@@ -369,8 +422,33 @@ class ApplicationClonedValuesShareTest {
 
             final List<Object> events = fixture.share(grant);
 
-            assertThat(fixture.sharedApplicationOffence(resultsShared(events), 0, 0).getPlea().getPleaValue(), is(NOT_GUILTY));
+            final Offence shared = fixture.sharedApplicationOffence(resultsShared(events), 0, 0);
+            assertThat(shared.getPlea().getPleaValue(), is(NOT_GUILTY));
+            assertThat(shared.getVerdict(), is(nullValue()));
+            assertThat(shared.getConvictionDate(), is(nullValue()));
+            assertThat(fixture.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.of(shared)));
             assertThat(clonedValuesAdjusted(events), is(empty()));
+        }
+
+        @Test
+        void appliedEventSetsEveryListedOffencesCurrentValuesToItsAdjustedValues() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 2).initiate();
+            fixture.enterPlea(0, 0, NOT_GUILTY);
+
+            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
+
+            final ApplicationClonedValuesAdjusted adjusted = events.stream().filter(ApplicationClonedValuesAdjusted.class::isInstance)
+                    .map(ApplicationClonedValuesAdjusted.class::cast).findFirst().orElseThrow(AssertionError::new);
+            for (final ClonedValuesFixture aggregate : List.of(fixture, fixture.replayed())) {
+                for (int offence = 0; offence < 2; offence++) {
+                    final UUID offenceId = aggregate.offenceId(0, offence);
+                    final ApplicationOffenceValues expected = adjusted.getOffences().stream()
+                            .filter(entry -> entry.getOffenceId().equals(offenceId))
+                            .findFirst().orElseThrow(AssertionError::new).getAdjusted();
+                    assertThat(aggregate.aggregateCurrentValues(0, offence), is(expected));
+                    assertThat(ApplicationOffenceValues.of(aggregate.aggregateApplicationOffence(0, offence)), is(expected));
+                }
+            }
         }
 
         @Test
@@ -406,20 +484,140 @@ class ApplicationClonedValuesShareTest {
             assertThat(clonedValuesAdjusted(fixture.share(singletonList(fixture.applicationResult(0, G)))), is(empty()));
         }
 
-        private JsonNode offenceEntry(final JsonNode event, final UUID offenceId) {
-            for (final JsonNode entry : event.path("offences")) {
-                if (offenceId.toString().equals(entry.path("offenceId").asText())) {
-                    return entry;
-                }
-            }
-            throw new AssertionError("no offence entry for " + offenceId);
+    }
+
+    @Nested
+    class IndicatedPleaLikeAPlea {
+
+        @ParameterizedTest(name = "cloned Indicated guilty plea and its conviction date are cleared on grant - {0}")
+        @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
+        void grantClearsAClonedIndicatedGuiltyPleaAndItsConvictionDate(final String type) {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuiltyPlea()
+                    .withApplication(type, SubjectType.INDIVIDUAL, 1).initiate();
+
+            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
+
+            final Offence shared = fixture.sharedApplicationOffence(resultsShared(events), 0, 0);
+            assertThat(shared.getIndicatedPlea(), is(nullValue()));
+            assertThat(shared.getConvictionDate(), is(nullValue()));
+            assertThat(fixture.aggregateApplicationOffence(0, 0).getIndicatedPlea(), is(nullValue()));
+            assertThat(fixture.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.NONE));
+
+            final JsonNode offence = clonedValuesAdjusted(events).get(0).path("offences").get(0);
+            assertThat(fieldsChanged(offence), containsInAnyOrder("indicatedPlea", "convictionDate"));
+            assertThat(offence.path("previous").path("indicatedPlea").path("indicatedPleaValue").asText(), is(INDICATED_GUILTY.toString()));
         }
 
-        private List<String> fieldsChanged(final JsonNode entry) {
-            final List<String> fields = new ArrayList<>();
-            entry.path("fieldsChanged").forEach(field -> fields.add(field.asText()));
-            return fields;
+        @Test
+        void anIndicatedPleaEnteredAtTheApplicationHearingIsKeptOnGrant() {
+            // an indicated plea entered here behaves like a plea entered here
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuiltyPlea()
+                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.enterIndicatedPlea(0, 0, INDICATED_NOT_GUILTY);
+
+            final Offence shared = fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G)))), 0, 0);
+
+            assertThat(shared.getIndicatedPlea().getIndicatedPleaValue(), is(INDICATED_NOT_GUILTY));
+            assertThat(shared.getIndicatedPlea().getOriginatingHearingId(), is(fixture.hearingId()));
+            assertThat(shared.getConvictionDate(), is(nullValue()));
         }
+
+        @Test
+        void grantAmendedToRefusalRestoresTheClonedIndicatedPleaAndConvictionDate() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuiltyPlea()
+                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            final UUID grantLineId = randomUUID();
+            fixture.share(singletonList(fixture.applicationResult(0, G, grantLineId, false, null)));
+
+            final List<Object> events = fixture.share(amendGrantToRefusal(fixture, grantLineId));
+
+            for (final Offence offence : List.of(fixture.sharedApplicationOffence(resultsShared(events), 0, 0), fixture.aggregateApplicationOffence(0, 0))) {
+                assertThat(offence.getIndicatedPlea().getIndicatedPleaValue(), is(INDICATED_GUILTY));
+                assertThat(offence.getIndicatedPlea().getOriginatingHearingId(), is(fixture.originatingHearingId()));
+                assertThat(offence.getConvictionDate(), is(fixture.originalConvictionDate()));
+            }
+            assertThat(fieldsChanged(clonedValuesAdjusted(events).get(0).path("offences").get(0)), containsInAnyOrder("indicatedPlea", "convictionDate"));
+        }
+
+        @Test
+        void anIndicatedPleaEnteredAtARefusedHearingIsDiscarded() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuiltyPlea()
+                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.enterIndicatedPlea(0, 0, INDICATED_NOT_GUILTY);
+
+            final Offence shared = fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, RFSD)))), 0, 0);
+
+            assertThat(shared.getIndicatedPlea().getIndicatedPleaValue(), is(INDICATED_GUILTY));
+            assertThat(shared.getIndicatedPlea().getOriginatingHearingId(), is(fixture.originatingHearingId()));
+            assertThat(shared.getConvictionDate(), is(fixture.originalConvictionDate()));
+            assertThat(fixture.history().entered(fixture.applicationId(0), fixture.offenceId(0, 0)),
+                    is(fixture.history().cloned(fixture.applicationId(0), fixture.offenceId(0, 0))));
+        }
+    }
+
+    @Nested
+    class Guards {
+
+        @Test
+        void applicationOffenceSharingACaseOffenceIdIsSkipped() {
+            // progression can copy a case offence id onto an application offence
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 2)
+                    .withApplicationOffenceSharingCaseOffenceId().withCaseOffenceCarryingValues().initiate();
+
+            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
+
+            final ResultsSharedV3 shared = resultsShared(events);
+            assertClonedValuesPresent(fixture, fixture.sharedApplicationOffence(shared, 0, 0));
+            assertThat(fixture.sharedCaseOffence(shared).getConvictionDate(), is(fixture.originalConvictionDate()));
+            assertThat(fixture.sharedCaseOffence(shared).getVerdict(), is(notNullValue()));
+            assertCleared(fixture.sharedApplicationOffence(shared, 0, 1));
+            final List<JsonNode> adjusted = clonedValuesAdjusted(events);
+            assertThat(adjusted, hasSize(1));
+            assertThat(adjusted.get(0).path("offences").size(), is(1));
+            assertThat(adjusted.get(0).path("offences").get(0).path("offenceId").asText(), is(fixture.offenceId(0, 1).toString()));
+        }
+
+        @Test
+        void hearingExtendedWithTheClonedValuesAfterASharedGrantReappliesTheClear() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.share(singletonList(fixture.applicationResult(0, G)));
+
+            final List<Object> events = fixture.extendWithApplication(0);
+
+            final List<JsonNode> adjusted = clonedValuesAdjusted(events);
+            assertThat(adjusted, hasSize(1));
+            assertThat(adjusted.get(0).path("adjustment").asText(), is("CLEARED"));
+            assertThat(adjusted.get(0).path("resultDefinitionId").asText(), is(G.toString()));
+            assertThat(adjusted.get(0).path("hearingDay").asText(), is(fixture.hearingDay(0).toString()));
+            assertThat(indexOfClonedValuesAdjusted(events), is(events.size() - 1));
+            for (final ClonedValuesFixture aggregate : List.of(fixture, fixture.replayed())) {
+                assertCleared(aggregate.aggregateApplicationOffence(0, 0));
+                assertThat(aggregate.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.NONE));
+            }
+        }
+
+        @Test
+        void hearingExtendedBeforeAnyShareChangesNothing() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+
+            assertThat(clonedValuesAdjusted(fixture.extendWithApplication(0)), is(empty()));
+            assertClonedValuesPresent(fixture, fixture.aggregateApplicationOffence(0, 0));
+        }
+    }
+
+    private static JsonNode offenceEntry(final JsonNode event, final UUID offenceId) {
+        for (final JsonNode entry : event.path("offences")) {
+            if (offenceId.toString().equals(entry.path("offenceId").asText())) {
+                return entry;
+            }
+        }
+        throw new AssertionError("no offence entry for " + offenceId);
+    }
+
+    private static List<String> fieldsChanged(final JsonNode entry) {
+        final List<String> fields = new ArrayList<>();
+        entry.path("fieldsChanged").forEach(field -> fields.add(field.asText()));
+        return fields;
     }
 
     private static List<SharedResultsCommandResultLineV2> amendGrantToRefusal(final ClonedValuesFixture fixture, final UUID grantLineId) {

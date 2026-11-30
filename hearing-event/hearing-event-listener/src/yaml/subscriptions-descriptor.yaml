@@ -160,6 +160,9 @@ subscriptions_descriptor:
         - name: hearing.events.results-shared-v3
           schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/hearing.events.results-shared-v3.json
 
+        - name: hearing.events.application-cloned-values-adjusted
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/hearing.events.application-cloned-values-adjusted.json
+
         # Respondent Counsel
         - name: hearing.respondent-counsel-added
           schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/respondent-counsel-added.json

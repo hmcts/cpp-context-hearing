@@ -395,6 +395,26 @@ public class PleaDelegateTest {
     }
 
     @Test
+    public void shouldSetIndicatedPleaUpdatedIntoHearingAggregateMomentoAndTheOffence() {
+        final Hearing hearing = getHearing(OFFENCE_ID, DEFENDANT_ID, CASE_ID, HEARING_ID);
+        this.hearingAggregateMomento.setHearing(hearing);
+        final IndicatedPlea indicatedPlea = IndicatedPlea.indicatedPlea()
+                .withOffenceId(OFFENCE_ID)
+                .withIndicatedPleaDate(PAST_LOCAL_DATE.next())
+                .withIndicatedPleaValue(INDICATED_NOT_GUILTY)
+                .build();
+
+        pleaDelegate.handleIndicatedPleaUpdated(IndicatedPleaUpdated.updateHearingWithIndicatedPlea()
+                .setHearingId(HEARING_ID)
+                .setIndicatedPlea(indicatedPlea));
+
+        assertThat(hearingAggregateMomento.getIndicatedPlea().get(OFFENCE_ID), is(indicatedPlea));
+        assertThat(hearingAggregateMomento.getPleas().size(), is(0));
+        assertThat(hearingAggregateMomento.getHearing().getProsecutionCases().get(0).getDefendants().get(0).getOffences().stream()
+                .filter(offence -> offence.getId().equals(OFFENCE_ID)).findFirst().get().getIndicatedPlea(), is(indicatedPlea));
+    }
+
+    @Test
     public void shouldSetAllocationDecisionIntoHearingAggregateMomento() {
         final Hearing hearing = getHearing(OFFENCE_ID, DEFENDANT_ID, CASE_ID, HEARING_ID);
 

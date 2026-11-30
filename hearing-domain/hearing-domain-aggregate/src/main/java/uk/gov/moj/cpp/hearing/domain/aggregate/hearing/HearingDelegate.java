@@ -54,7 +54,6 @@ import uk.gov.moj.cpp.hearing.domain.event.HearingVacatedTrialDetailUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.MasterDefendantIdAdded;
 import uk.gov.moj.cpp.hearing.domain.event.NextHearingStartDateRecorded;
 import uk.gov.moj.cpp.hearing.domain.event.TargetRemoved;
-import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 
 import java.io.Serializable;
 import java.time.LocalDate;
@@ -124,11 +123,9 @@ public class HearingDelegate implements Serializable {
                     .forEach(this::keepOffence);
         }
 
-        this.momento.getApplicationOffencesAsLoaded().clear();
-        this.momento.getLastSharedApplicationOffences().clear();
-        this.momento.getLastSharedApplicationOffencesAsEntered().clear();
+        this.momento.getApplicationOffenceValueHistory().reset();
         ofNullable(this.momento.getHearing().getCourtApplications()).orElse(emptyList())
-                .forEach(this::keepApplicationOffencesAsLoaded);
+                .forEach(this::recordApplicationArrival);
 
         // When initiating, clear old deletion flags
         this.momento.setDeleted(false);
@@ -155,16 +152,11 @@ public class HearingDelegate implements Serializable {
     }
 
     /**
-     * Records the plea, verdict and conviction date of an application's offences as the application
-     * first arrives, so a not-granted STAT DEC can restore them at share (CHD-3361 AC6, AC14). Never overwritten
-     * by values entered at this hearing.
+     * Records the values a STAT DEC application's offences arrive with, so a share can clear or restore them
+     * Never overwritten by later arrivals of the same application.
      */
-    private void keepApplicationOffencesAsLoaded(final CourtApplication courtApplication) {
-        final Map<UUID, ApplicationOffenceValues> offences = this.momento.getApplicationOffencesAsLoaded()
-                .computeIfAbsent(courtApplication.getId(), applicationId -> new HashMap<>());
-        ofNullable(courtApplication.getCourtApplicationCases()).orElse(emptyList()).stream()
-                .flatMap(c -> ofNullable(c.getOffences()).map(Collection::stream).orElseGet(Stream::empty))
-                .forEach(offence -> offences.putIfAbsent(offence.getId(), ApplicationOffenceValues.of(offence)));
+    private void recordApplicationArrival(final CourtApplication courtApplication) {
+        ApplicationClonedValuesAdjuster.recordArrival(this.momento.getApplicationOffenceValueHistory(), courtApplication);
     }
 
     public void handleHearingExtended(final HearingExtended hearingExtended) {
@@ -268,7 +260,7 @@ public class HearingDelegate implements Serializable {
                             .collect(Collectors.toList());
 
             newCourtApplications.add(hearingExtended.getCourtApplication());
-            keepApplicationOffencesAsLoaded(hearingExtended.getCourtApplication());
+            recordApplicationArrival(hearingExtended.getCourtApplication());
             //Adding hearingExtended as we need to reCreate Data again with court details for multiple breach applications
             this.momento.getHearing().setCourtApplications(newCourtApplications);
         }
@@ -541,7 +533,7 @@ public class HearingDelegate implements Serializable {
                     .findFirst();
             previousStoredApplication.ifPresent(courtApplication -> momento.getHearing().getCourtApplications().remove(courtApplication));
             momento.getHearing().getCourtApplications().add(applicationDetailChanged.getCourtApplication());
-            keepApplicationOffencesAsLoaded(applicationDetailChanged.getCourtApplication());
+            recordApplicationArrival(applicationDetailChanged.getCourtApplication());
         }
     }
 

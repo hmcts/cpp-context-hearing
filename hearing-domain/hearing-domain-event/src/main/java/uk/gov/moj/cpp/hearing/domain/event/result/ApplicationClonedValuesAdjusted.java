@@ -13,9 +13,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Records that sharing a STAT DEC application's result cleared (granted) or restored (not granted)
- * the plea, verdict and conviction date cloned onto its offences from an earlier hearing:
+ * the plea, indicated plea, verdict and conviction date cloned onto its offences from an earlier hearing:
  * {@code adjustment} says what the system did, {@code resultDefinitionId} the application result
- * (G, STDEC, RFSD, DISM or WDRN) that caused it. Private: no listener, processor or view store (no Jira AC).
+ * (G, STDEC, RFSD, DISM or WDRN) that caused it. Changes state: each listed offence takes its
+ * {@code adjusted} values in the aggregate and in the view store. Private: not published.
  */
 @SuppressWarnings({"squid:S2384", "PMD.BeanMembersShouldSerialize"})
 @Event("hearing.events.application-cloned-values-adjusted")

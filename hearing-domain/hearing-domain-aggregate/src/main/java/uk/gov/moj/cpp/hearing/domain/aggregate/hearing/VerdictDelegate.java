@@ -40,6 +40,7 @@ public class VerdictDelegate implements Serializable {
 
     public void handleVerdictUpsert(final VerdictUpsert verdictUpsert) {
         final Verdict verdict = verdictUpsert.getVerdict();
+        recordEnteredVerdict(verdict);
         if (nonNull(verdict)) {
             ofNullable(verdict.getOffenceId()).ifPresent(offId -> {
                 if (nonNull(verdict.getIsDeleted()) && verdict.getIsDeleted()) {
@@ -71,6 +72,13 @@ public class VerdictDelegate implements Serializable {
                         .filter(app -> app.getId().equals(verdict.getApplicationId()))
                         .forEach(this::setVerdictOnTheApplication);
             });
+        }
+    }
+
+    private void recordEnteredVerdict(final Verdict verdict) {
+        if (nonNull(verdict) && nonNull(verdict.getOffenceId())) {
+            final Verdict entered = Boolean.TRUE.equals(verdict.getIsDeleted()) ? null : verdict;
+            this.momento.getApplicationOffenceValueHistory().recordEntered(verdict.getOffenceId(), values -> values.withVerdict(entered));
         }
     }
 
@@ -110,6 +118,7 @@ public class VerdictDelegate implements Serializable {
 
 
     public void handleInheritedVerdict(final InheritedVerdictAdded inheritedVerdict) {
+        recordEnteredVerdict(inheritedVerdict.getVerdict());
         if (nonNull(inheritedVerdict.getVerdict().getIsDeleted()) && inheritedVerdict.getVerdict().getIsDeleted()) {
             this.momento.getVerdicts().put(inheritedVerdict.getVerdict().getOffenceId(),
                     null);
@@ -187,9 +196,9 @@ public class VerdictDelegate implements Serializable {
 
     /**
      * A conviction date cloned onto a REOPEN application offence from an earlier hearing is replaced by a
-     * guilty verdict entered at this hearing (CHD-3370 AC8, AC10). Not applied to a verdict passed on from an
-     * associated hearing (AC8: entered at the hearing), nor when the offence id is also a case offence on this
-     * hearing, as the conviction-date event would then change the original case (CHD-3370 AC8).
+     * guilty verdict entered at this hearing. Not applied to a verdict passed on from an
+     * associated hearing, nor when the offence id is also a case offence on this
+     * hearing, as the conviction-date event would then change the original case.
      */
     private boolean replacesInheritedConvictionDate(final boolean enteredAtThisHearing, final UUID prosecutionCaseId,
                                                     final UUID offenceId, final UUID courtApplicationId) {
