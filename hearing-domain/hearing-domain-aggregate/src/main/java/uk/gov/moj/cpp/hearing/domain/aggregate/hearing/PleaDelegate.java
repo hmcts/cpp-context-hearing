@@ -70,52 +70,35 @@ public class PleaDelegate implements Serializable {
             this.momento.getAllocationDecision().put(offenceId, pleaUpsert.getPleaModel().getAllocationDecision());
         }
 
-        offencesWithId(offenceId).forEach(this::setOffence);
+        ofNullable(this.momento.getHearing().getProsecutionCases()).map(Collection::stream).orElseGet(Stream::empty)
+                .flatMap(ps -> ps.getDefendants().stream())
+                .flatMap(d -> d.getOffences().stream())
+                .filter(o -> o.getId().equals(offenceId))
+                .forEach(this::setOffence);
+
+
+        ofNullable(this.momento.getHearing().getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
+                .flatMap(ca -> ofNullable(ca.getCourtApplicationCases()).map(Collection::stream).orElseGet(Stream::empty))
+                .flatMap(c -> ofNullable(c.getOffences()).map(Collection::stream).orElseGet(Stream::empty))
+                .filter(o -> o.getId().equals(offenceId))
+                .forEach(this::setOffence);
+
+
+        ofNullable(this.momento.getHearing().getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
+                .map(CourtApplication::getCourtOrder)
+                .filter(Objects::nonNull)
+                .flatMap(o -> o.getCourtOrderOffences().stream())
+                .map(CourtOrderOffence::getOffence)
+                .filter(o -> o.getId().equals(offenceId))
+                .forEach(this::setOffence);
 
         ofNullable(this.momento.getHearing().getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
                 .filter(app -> app.getId().equals(applicationId))
                 .forEach(this::setApplicationPlea);
 
         if (nonNull(offenceId)) {
-            this.momento.getApplicationOffenceValueHistory().recordEntered(offenceId, values -> values
-                    .withPlea(pleaUpsert.getPleaModel().getPlea())
-                    .withIndicatedPlea(pleaUpsert.getPleaModel().getIndicatedPlea()));
+            this.momento.getApplicationOffenceValueHistory().recordEntered(offenceId, values -> values.withPlea(pleaUpsert.getPleaModel().getPlea()));
         }
-    }
-
-    /**
-     * The offence's indicated plea, held like the one a PleaUpsert carries: in the indicated plea map, on the
-     * hearing's offences with that id, and as the value entered on a STAT DEC application offence.
-     */
-    public void handleIndicatedPleaUpdated(final IndicatedPleaUpdated indicatedPleaUpdated) {
-        final IndicatedPlea indicatedPlea = indicatedPleaUpdated.getIndicatedPlea();
-        if (isNull(indicatedPlea) || isNull(indicatedPlea.getOffenceId())) {
-            return;
-        }
-        final UUID offenceId = indicatedPlea.getOffenceId();
-        this.momento.getIndicatedPlea().put(offenceId, indicatedPlea);
-        offencesWithId(offenceId).forEach(offence -> offence.setIndicatedPlea(indicatedPlea));
-        this.momento.getApplicationOffenceValueHistory().recordEntered(offenceId, values -> values.withIndicatedPlea(indicatedPlea));
-    }
-
-    private Stream<Offence> offencesWithId(final UUID offenceId) {
-        if (isNull(this.momento.getHearing())) {
-            return Stream.empty();
-        }
-        final Stream<Offence> caseOffences = ofNullable(this.momento.getHearing().getProsecutionCases()).map(Collection::stream).orElseGet(Stream::empty)
-                .flatMap(ps -> ofNullable(ps.getDefendants()).map(Collection::stream).orElseGet(Stream::empty))
-                .flatMap(d -> ofNullable(d.getOffences()).map(Collection::stream).orElseGet(Stream::empty));
-        final Stream<Offence> applicationOffences = ofNullable(this.momento.getHearing().getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
-                .flatMap(ca -> ofNullable(ca.getCourtApplicationCases()).map(Collection::stream).orElseGet(Stream::empty))
-                .flatMap(c -> ofNullable(c.getOffences()).map(Collection::stream).orElseGet(Stream::empty));
-        final Stream<Offence> courtOrderOffences = ofNullable(this.momento.getHearing().getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
-                .map(CourtApplication::getCourtOrder)
-                .filter(Objects::nonNull)
-                .flatMap(o -> o.getCourtOrderOffences().stream())
-                .map(CourtOrderOffence::getOffence);
-        return Stream.of(caseOffences, applicationOffences, courtOrderOffences)
-                .flatMap(offences -> offences)
-                .filter(o -> o.getId().equals(offenceId));
     }
 
 

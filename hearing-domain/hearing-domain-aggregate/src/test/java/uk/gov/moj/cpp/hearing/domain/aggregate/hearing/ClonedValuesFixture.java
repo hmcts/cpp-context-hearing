@@ -16,15 +16,12 @@ import uk.gov.justice.core.courts.CourtApplicationType;
 import uk.gov.justice.core.courts.DelegatedPowers;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.HearingDay;
-import uk.gov.justice.core.courts.IndicatedPlea;
-import uk.gov.justice.core.courts.IndicatedPleaValue;
 import uk.gov.justice.core.courts.LegalEntityDefendant;
 import uk.gov.justice.core.courts.MasterDefendant;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.PleaModel;
-import uk.gov.justice.core.courts.Source;
 import uk.gov.justice.core.courts.Verdict;
 import uk.gov.justice.core.courts.VerdictType;
 import uk.gov.justice.domain.annotation.Event;
@@ -48,7 +45,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Builds a hearing whose application offences carry plea, indicated plea, verdict and conviction date cloned
+ * Builds a hearing whose application offences carry plea, verdict and conviction date cloned
  * from an earlier hearing (STAT DEC / reopen), and drives it through the HearingAggregate.
  * Contains no real case data - every identifier is random.
  */
@@ -92,7 +89,6 @@ final class ClonedValuesFixture {
     private boolean caseOffenceWithValues;
     private boolean applicationOffenceSharesCaseOffenceId;
     private boolean clonedFromProvedSjp;
-    private boolean clonedIndicatedGuiltyPlea;
     private ClonedPleaDate clonedPleaDate = ClonedPleaDate.BEFORE_APPLICATION;
 
     enum ClonedPleaDate {BEFORE_APPLICATION, SAME_DAY_AS_APPLICATION, NONE}
@@ -146,15 +142,6 @@ final class ClonedValuesFixture {
         return this;
     }
 
-    /**
-     * Cloned from an either-way offence with an Indicated guilty plea only: no plea, no verdict, and the
-     * conviction date derived from the indicated plea.
-     */
-    ClonedValuesFixture withClonedIndicatedGuiltyPlea() {
-        this.clonedIndicatedGuiltyPlea = true;
-        return this;
-    }
-
     ClonedValuesFixture withClonedPleaDate(final ClonedPleaDate clonedPleaDate) {
         this.clonedPleaDate = clonedPleaDate;
         return this;
@@ -186,12 +173,8 @@ final class ClonedValuesFixture {
         applications.forEach(application -> {
             application.setApplicationReceivedDate(applicationReceivedDate);
             application.getCourtApplicationCases().get(0).getOffences().forEach(offence -> {
-                if (clonedIndicatedGuiltyPlea) {
-                    offence.setIndicatedPlea(indicatedPlea(offence.getId(), originatingHearingId, originalConvictionDate, IndicatedPleaValue.INDICATED_GUILTY));
-                } else {
-                    offence.setPlea(clonedFromProvedSjp ? null : clonedPlea(offence.getId()));
-                    offence.setVerdict(verdict(offence.getId(), originatingHearingId, originalConvictionDate, clonedFromProvedSjp ? PROVED_SJP : GUILTY));
-                }
+                offence.setPlea(clonedFromProvedSjp ? null : clonedPlea(offence.getId()));
+                offence.setVerdict(verdict(offence.getId(), originatingHearingId, originalConvictionDate, clonedFromProvedSjp ? PROVED_SJP : GUILTY));
                 offence.setConvictionDate(originalConvictionDate);
             });
         });
@@ -251,14 +234,6 @@ final class ClonedValuesFixture {
         applications.set(application, changed);
         record(aggregate.apply(java.util.stream.Stream.of(new ApplicationDetailChanged(hearing.getId(), changed))));
         return offences.size() - 1;
-    }
-
-    List<Object> enterIndicatedPlea(final int application, final int offence, final IndicatedPleaValue indicatedPleaValue) {
-        final UUID offenceId = offenceId(application, offence);
-        return record(aggregate.updatePlea(hearing.getId(), PleaModel.pleaModel()
-                .withOffenceId(offenceId)
-                .withIndicatedPlea(indicatedPlea(offenceId, null, hearingDate, indicatedPleaValue))
-                .build(), guiltyPleaTypes()));
     }
 
     /**
@@ -429,11 +404,11 @@ final class ClonedValuesFixture {
         return applicationOffence(momento().getHearing(), application, offence);
     }
 
-    /** The offence's current values in the aggregate's plea, indicated plea, verdict and conviction date maps. */
+    /** The offence's current values in the aggregate's plea, verdict and conviction date maps. */
     ApplicationOffenceValues aggregateCurrentValues(final int application, final int offence) {
         final UUID offenceId = offenceId(application, offence);
         final HearingAggregateMomento momento = momento();
-        return new ApplicationOffenceValues(momento.getPleas().get(offenceId), momento.getIndicatedPlea().get(offenceId),
+        return new ApplicationOffenceValues(momento.getPleas().get(offenceId),
                 momento.getVerdicts().get(offenceId), momento.getConvictionDates().get(offenceId));
     }
 
@@ -543,17 +518,6 @@ final class ClonedValuesFixture {
                 .withOriginatingHearingId(originatingHearingId)
                 .withPleaDate(pleaDate)
                 .withPleaValue(pleaValue)
-                .build();
-    }
-
-    private static IndicatedPlea indicatedPlea(final UUID offenceId, final UUID originatingHearingId, final LocalDate indicatedPleaDate,
-                                               final IndicatedPleaValue indicatedPleaValue) {
-        return IndicatedPlea.indicatedPlea()
-                .withOffenceId(offenceId)
-                .withOriginatingHearingId(originatingHearingId)
-                .withIndicatedPleaDate(indicatedPleaDate)
-                .withIndicatedPleaValue(indicatedPleaValue)
-                .withSource(Source.IN_COURT)
                 .build();
     }
 

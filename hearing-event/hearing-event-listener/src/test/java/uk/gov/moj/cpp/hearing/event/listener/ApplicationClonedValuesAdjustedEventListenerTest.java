@@ -11,10 +11,7 @@ import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUID;
 import static uk.gov.justice.services.test.utils.core.reflection.ReflectionUtil.setField;
 
-import uk.gov.justice.core.courts.IndicatedPlea;
-import uk.gov.justice.core.courts.IndicatedPleaValue;
 import uk.gov.justice.core.courts.Plea;
-import uk.gov.justice.core.courts.Source;
 import uk.gov.justice.core.courts.Verdict;
 import uk.gov.justice.core.courts.VerdictType;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
@@ -70,17 +67,17 @@ class ApplicationClonedValuesAdjustedEventListenerTest {
     }
 
     @Test
-    void restoredWritesThePleaIndicatedPleaVerdictAndConvictionDateOfEveryOffence() {
+    void restoredWritesThePleaVerdictAndConvictionDateOfEveryOffence() {
         final UUID firstOffenceId = randomUUID();
         final UUID secondOffenceId = randomUUID();
-        final ApplicationOffenceValues first = new ApplicationOffenceValues(plea(firstOffenceId), null, verdict(firstOffenceId), CLONED_DATE);
-        final ApplicationOffenceValues second = new ApplicationOffenceValues(null, indicatedPlea(secondOffenceId), null, CLONED_DATE);
+        final ApplicationOffenceValues first = new ApplicationOffenceValues(plea(firstOffenceId), verdict(firstOffenceId), CLONED_DATE);
+        final ApplicationOffenceValues second = new ApplicationOffenceValues(null, verdict(secondOffenceId), CLONED_DATE);
         final Hearing hearing = hearingWithCourtApplicationsJson("as-stored");
         when(hearingRepository.findOptionalBy(hearingId)).thenReturn(Optional.of(hearing));
         when(hearingJPAMapper.updateOffenceValuesInCourtApplication("as-stored", applicationId, firstOffenceId,
-                first.getPlea(), null, first.getVerdict(), CLONED_DATE)).thenReturn("first-updated");
+                first.getPlea(), first.getVerdict(), CLONED_DATE)).thenReturn("first-updated");
         when(hearingJPAMapper.updateOffenceValuesInCourtApplication("first-updated", applicationId, secondOffenceId,
-                null, second.getIndicatedPlea(), null, CLONED_DATE)).thenReturn("both-updated");
+                null, second.getVerdict(), CLONED_DATE)).thenReturn("both-updated");
 
         listener.applicationClonedValuesAdjusted(envelope(Adjustment.RESTORED, List.of(
                 adjusted(firstOffenceId, ApplicationOffenceValues.NONE, first),
@@ -91,26 +88,11 @@ class ApplicationClonedValuesAdjustedEventListenerTest {
     }
 
     @Test
-    void clearedWritesEmptyValuesSoEveryFieldIsCleared() {
-        final UUID offenceId = randomUUID();
-        final Hearing hearing = hearingWithCourtApplicationsJson("as-stored");
-        when(hearingRepository.findOptionalBy(hearingId)).thenReturn(Optional.of(hearing));
-        when(hearingJPAMapper.updateOffenceValuesInCourtApplication("as-stored", applicationId, offenceId, null, null, null, null)).thenReturn("cleared");
-
-        listener.applicationClonedValuesAdjusted(envelope(Adjustment.CLEARED, List.of(adjusted(offenceId,
-                new ApplicationOffenceValues(plea(offenceId), indicatedPlea(offenceId), verdict(offenceId), CLONED_DATE),
-                ApplicationOffenceValues.NONE))));
-
-        assertThat(hearing.getCourtApplicationsJson(), is("cleared"));
-        verify(hearingRepository).save(hearing);
-    }
-
-    @Test
     void aHearingNotInTheViewStoreIsIgnored() {
         when(hearingRepository.findOptionalBy(hearingId)).thenReturn(Optional.empty());
 
         listener.applicationClonedValuesAdjusted(envelope(Adjustment.CLEARED, List.of(adjusted(randomUUID(),
-                new ApplicationOffenceValues(null, null, null, CLONED_DATE), ApplicationOffenceValues.NONE))));
+                new ApplicationOffenceValues(null, null, CLONED_DATE), ApplicationOffenceValues.NONE))));
 
         verify(hearingRepository, never()).save(any());
     }
@@ -142,11 +124,6 @@ class ApplicationClonedValuesAdjustedEventListenerTest {
 
     private static Plea plea(final UUID offenceId) {
         return Plea.plea().withOffenceId(offenceId).withOriginatingHearingId(randomUUID()).withPleaDate(CLONED_DATE).withPleaValue("GUILTY").build();
-    }
-
-    private static IndicatedPlea indicatedPlea(final UUID offenceId) {
-        return IndicatedPlea.indicatedPlea().withOffenceId(offenceId).withOriginatingHearingId(randomUUID()).withIndicatedPleaDate(CLONED_DATE)
-                .withIndicatedPleaValue(IndicatedPleaValue.INDICATED_GUILTY).withSource(Source.IN_COURT).build();
     }
 
     private static Verdict verdict(final UUID offenceId) {

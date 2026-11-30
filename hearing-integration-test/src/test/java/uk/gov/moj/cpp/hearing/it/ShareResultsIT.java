@@ -1949,11 +1949,11 @@ public class ShareResultsIT extends AbstractIT {
     }
 
     /**
-     * A STAT DEC application (MC80527) whose offences carry plea, indicated
-     * plea, verdict and conviction date cloned from an earlier hearing.
+     * A STAT DEC application (MC80527) whose offences carry plea, verdict and
+     * conviction date cloned from an earlier hearing.
      * <ul>
-     *   <li>Resulted GRANTED (G) and shared: {@code public.events.hearing.hearing-resulted} carries no plea, indicated
-     *   plea, verdict or convictionDate on the application offences, exactly one private
+     *   <li>Resulted GRANTED (G) and shared: {@code public.events.hearing.hearing-resulted} carries no plea,
+     *   verdict or convictionDate on the application offences, exactly one private
      *   {@code hearing.events.application-cloned-values-adjusted} (CLEARED, caused by G) is raised before
      *   {@code hearing.events.results-shared-v3}, and {@code hearing.get.hearing} shows the same.</li>
      *   <li>Amended to refused (RFSD) through the per-day amend and approval workflow and re-shared: the re-shared
@@ -1994,9 +1994,8 @@ public class ShareResultsIT extends AbstractIT {
             assertThat(adjusted.getList("offences.offenceId", String.class), containsInAnyOrder(statDec.offenceIdStrings()));
             for (final UUID offenceId : statDec.offenceIds) {
                 final String offencePath = "offences.find { it.offenceId == '" + offenceId + "' }";
-                assertThat(adjusted.getList(offencePath + ".fieldsChanged", String.class), containsInAnyOrder("plea", "indicatedPlea", "verdict", "convictionDate"));
+                assertThat(adjusted.getList(offencePath + ".fieldsChanged", String.class), containsInAnyOrder("plea", "verdict", "convictionDate"));
                 assertThat(adjusted.getString(offencePath + ".previous.plea.pleaValue"), is(GUILTY));
-                assertThat(adjusted.getString(offencePath + ".previous.indicatedPlea.indicatedPleaValue"), is(INDICATED_GUILTY.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.verdict.originatingHearingId"), is(statDec.clonedVerdictOriginatingHearingId.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.convictionDate"), is(statDec.clonedDate.toString()));
                 final Map<String, Object> adjustedValues = adjusted.getMap(offencePath + ".adjusted");
@@ -2013,7 +2012,6 @@ public class ShareResultsIT extends AbstractIT {
                 final Map<String, Object> offence = applicationOffence(hearingResulted, statDec.applicationId, offenceId);
                 assertThat(offence, is(notNullValue()));
                 assertThat(offence, not(hasKey("plea")));
-                assertThat(offence, not(hasKey("indicatedPlea")));
                 assertThat(offence, not(hasKey("verdict")));
                 assertThat(offence, not(hasKey("convictionDate")));
             }
@@ -2067,7 +2065,6 @@ public class ShareResultsIT extends AbstractIT {
                 final String offencePath = "offences.find { it.offenceId == '" + offenceId + "' }";
                 assertThat(restored.getString(offencePath + ".adjusted.plea.pleaValue"), is(GUILTY));
                 assertThat(restored.getString(offencePath + ".adjusted.plea.originatingHearingId"), is(statDec.clonedPleaOriginatingHearingId.toString()));
-                assertThat(restored.getString(offencePath + ".adjusted.indicatedPlea.indicatedPleaValue"), is(INDICATED_GUILTY.toString()));
                 assertThat(restored.getString(offencePath + ".adjusted.verdict.originatingHearingId"), is(statDec.clonedVerdictOriginatingHearingId.toString()));
                 assertThat(restored.getString(offencePath + ".adjusted.convictionDate"), is(statDec.clonedDate.toString()));
             }
@@ -3821,8 +3818,6 @@ public class ShareResultsIT extends AbstractIT {
             assertThat(hearingResulted.getString(offencePath + ".plea.pleaValue"), is(GUILTY));
             assertThat(hearingResulted.getString(offencePath + ".plea.pleaDate"), is(statDec.clonedDate.toString()));
             assertThat(hearingResulted.getString(offencePath + ".plea.originatingHearingId"), is(statDec.clonedPleaOriginatingHearingId.toString()));
-            assertThat(hearingResulted.getString(offencePath + ".indicatedPlea.indicatedPleaValue"), is(INDICATED_GUILTY.toString()));
-            assertThat(hearingResulted.getString(offencePath + ".indicatedPlea.originatingHearingId"), is(statDec.clonedPleaOriginatingHearingId.toString()));
             assertThat(hearingResulted.getString(offencePath + ".verdict.verdictDate"), is(statDec.clonedDate.toString()));
             assertThat(hearingResulted.getString(offencePath + ".verdict.originatingHearingId"), is(statDec.clonedVerdictOriginatingHearingId.toString()));
             assertThat(hearingResulted.getString(offencePath + ".verdict.verdictType.categoryType"), is(GUILTY));
@@ -3834,11 +3829,11 @@ public class ShareResultsIT extends AbstractIT {
         return "$.hearing.courtApplications[?(@.id == '" + applicationId + "')].courtApplicationCases[*].offences[?(@.id == '" + offenceId + "')]." + field;
     }
 
-    /** hearing.get.hearing: none of the four values on the given STAT DEC application offences. */
+    /** hearing.get.hearing: none of the three values on the given STAT DEC application offences. */
     private static void pollForClonedValuesCleared(final ClonedStatDecHearing statDec, final List<UUID> offenceIds) {
         final List<Matcher<? super ReadContext>> matchers = new ArrayList<>();
         for (final UUID offenceId : offenceIds) {
-            for (final String field : asList("plea", "indicatedPlea", "verdict", "convictionDate")) {
+            for (final String field : asList("plea", "verdict", "convictionDate")) {
                 matchers.add(withJsonPath(applicationOffenceFieldPath(statDec.applicationId, offenceId, field), empty()));
             }
         }
@@ -3851,7 +3846,6 @@ public class ShareResultsIT extends AbstractIT {
         for (final UUID offenceId : offenceIds) {
             matchers.add(withJsonPath(applicationOffenceFieldPath(statDec.applicationId, offenceId, "plea.pleaValue"), hasItem(GUILTY)));
             matchers.add(withJsonPath(applicationOffenceFieldPath(statDec.applicationId, offenceId, "plea.originatingHearingId"), hasItem(statDec.clonedPleaOriginatingHearingId.toString())));
-            matchers.add(withJsonPath(applicationOffenceFieldPath(statDec.applicationId, offenceId, "indicatedPlea.indicatedPleaValue"), hasItem(INDICATED_GUILTY.toString())));
             matchers.add(withJsonPath(applicationOffenceFieldPath(statDec.applicationId, offenceId, "verdict.originatingHearingId"), hasItem(statDec.clonedVerdictOriginatingHearingId.toString())));
             matchers.add(withJsonPath(applicationOffenceFieldPath(statDec.applicationId, offenceId, "convictionDate"), hasItem(statDec.clonedDate.toString())));
         }
@@ -3860,7 +3854,7 @@ public class ShareResultsIT extends AbstractIT {
 
     /**
      * Initiates a hearing whose first court application is a STAT DEC (MC80527) received 14 days before the
-     * hearing, with every application offence carrying a plea, an Indicated guilty plea, a verdict and a conviction
+     * hearing, with every application offence carrying a plea, a verdict and a conviction
      * date cloned from an earlier hearing (random originating hearing ids, dated one year before the hearing).
      */
     private ClonedStatDecHearing givenStatDecHearingWithClonedValues() {
@@ -3893,13 +3887,6 @@ public class ShareResultsIT extends AbstractIT {
                             .withOriginatingHearingId(clonedPleaOriginatingHearingId)
                             .withPleaDate(clonedDate)
                             .withPleaValue(GUILTY)
-                            .build());
-                    clonedOffence.setIndicatedPlea(IndicatedPlea.indicatedPlea()
-                            .withOffenceId(clonedOffence.getId())
-                            .withOriginatingHearingId(clonedPleaOriginatingHearingId)
-                            .withIndicatedPleaDate(clonedDate)
-                            .withIndicatedPleaValue(INDICATED_GUILTY)
-                            .withSource(Source.IN_COURT)
                             .build());
                     clonedOffence.setVerdict(Verdict.verdict()
                             .withOffenceId(clonedOffence.getId())

@@ -8,13 +8,12 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * One application offence whose plea, indicated plea, verdict or conviction date was changed by the system.
+ * One application offence whose shared plea, verdict or conviction date was changed by the system.
  */
 @SuppressWarnings({"squid:S2384", "PMD.BeanMembersShouldSerialize"})
 public class AdjustedApplicationOffence implements Serializable {
 
     public static final String PLEA = "plea";
-    public static final String INDICATED_PLEA = "indicatedPlea";
     public static final String VERDICT = "verdict";
     public static final String CONVICTION_DATE = "convictionDate";
 

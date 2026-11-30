@@ -12,7 +12,6 @@ import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValu
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isInheritedConvictionDate;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isStatDecApplication;
 import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.CONVICTION_DATE;
-import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.INDICATED_PLEA;
 import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.PLEA;
 import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.VERDICT;
 
@@ -45,7 +44,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Clears (granted) or restores (not granted) the plea, indicated plea, verdict and conviction date cloned onto a
+ * Clears (granted) or restores (not granted) the plea, verdict and conviction date cloned onto a
  * STAT DEC application's offences from an earlier hearing. The value each
  * offence should hold is computed from its {@link ApplicationOffenceValueHistory}, and where that differs from
  * what the hearing holds now, an {@link ApplicationClonedValuesAdjusted} records the change; applying it changes
@@ -153,7 +152,6 @@ class ApplicationClonedValuesAdjuster {
                                     return Offence.offence()
                                             .withValuesFrom(offence)
                                             .withPlea(target.getPlea())
-                                            .withIndicatedPlea(target.getIndicatedPlea())
                                             .withVerdict(target.getVerdict())
                                             .withConvictionDate(target.getConvictionDate())
                                             .build();
@@ -180,7 +178,7 @@ class ApplicationClonedValuesAdjuster {
     }
 
     /**
-     * Granted: the entered values without the cloned plea, indicated plea and verdict, and without a conviction date
+     * Granted: the entered values without the cloned plea and verdict, and without a conviction date
      * earlier than the application. Not granted: the cloned values. An
      * application first seen at this share has no history yet: it arrived with its current values.
      */
@@ -193,7 +191,6 @@ class ApplicationClonedValuesAdjuster {
         final ApplicationOffenceValues entered = history.entered(courtApplication.getId(), offenceId).orElse(current);
         return new ApplicationOffenceValues(
                 isCloned(entered.getPlea(), hearingId, courtApplication) ? null : entered.getPlea(),
-                isCloned(entered.getIndicatedPlea(), hearingId, courtApplication) ? null : entered.getIndicatedPlea(),
                 isCloned(entered.getVerdict(), hearingId, courtApplication) ? null : entered.getVerdict(),
                 isInheritedConvictionDate(entered.getConvictionDate(), courtApplication) ? null : entered.getConvictionDate());
     }
@@ -202,9 +199,6 @@ class ApplicationClonedValuesAdjuster {
         final List<String> fieldsChanged = new ArrayList<>();
         if (!Objects.equals(current.getPlea(), target.getPlea())) {
             fieldsChanged.add(PLEA);
-        }
-        if (!Objects.equals(current.getIndicatedPlea(), target.getIndicatedPlea())) {
-            fieldsChanged.add(INDICATED_PLEA);
         }
         if (!Objects.equals(current.getVerdict(), target.getVerdict())) {
             fieldsChanged.add(VERDICT);

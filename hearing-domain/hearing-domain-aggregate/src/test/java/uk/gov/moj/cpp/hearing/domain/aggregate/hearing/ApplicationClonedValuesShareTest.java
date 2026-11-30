@@ -11,8 +11,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
-import static uk.gov.justice.core.courts.IndicatedPleaValue.INDICATED_GUILTY;
-import static uk.gov.justice.core.courts.IndicatedPleaValue.INDICATED_NOT_GUILTY;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedPleaDate.NONE;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedPleaDate.SAME_DAY_AS_APPLICATION;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.DISM;
@@ -52,7 +50,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * At hearing.command.share-days-results a STAT DEC application's cloned plea, indicated plea,
+ * At hearing.command.share-days-results a STAT DEC application's cloned plea,
  * verdict and conviction date are cleared when granted and restored when not granted. Each system adjustment is
  * recorded as hearing.events.application-cloned-values-adjusted, which changes aggregate state: the aggregate holds
  * what was shared.
@@ -443,75 +441,6 @@ class ApplicationClonedValuesShareTest {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
 
             assertThat(clonedValuesAdjusted(fixture.share(singletonList(fixture.applicationResult(0, RFSD)))), is(empty()));
-        }
-    }
-
-    @Nested
-    class IndicatedPleaLikeAPlea {
-
-        @ParameterizedTest(name = "cloned Indicated guilty plea and its conviction date are cleared on grant - {0}")
-        @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
-        void grantClearsAClonedIndicatedGuiltyPleaAndItsConvictionDate(final String type) {
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuiltyPlea()
-                    .withApplication(type, SubjectType.INDIVIDUAL, 1).initiate();
-
-            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
-
-            final Offence shared = fixture.sharedApplicationOffence(resultsShared(events), 0, 0);
-            assertThat(shared.getIndicatedPlea(), is(nullValue()));
-            assertThat(shared.getConvictionDate(), is(nullValue()));
-            assertThat(fixture.aggregateApplicationOffence(0, 0).getIndicatedPlea(), is(nullValue()));
-            assertThat(fixture.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.NONE));
-
-            final JsonNode offence = clonedValuesAdjusted(events).get(0).path("offences").get(0);
-            assertThat(fieldsChanged(offence), containsInAnyOrder("indicatedPlea", "convictionDate"));
-            assertThat(offence.path("previous").path("indicatedPlea").path("indicatedPleaValue").asText(), is(INDICATED_GUILTY.toString()));
-        }
-
-        @Test
-        void anIndicatedPleaEnteredAtTheApplicationHearingIsKeptOnGrant() {
-            // an indicated plea entered here behaves like a plea entered here
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuiltyPlea()
-                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-            fixture.enterIndicatedPlea(0, 0, INDICATED_NOT_GUILTY);
-
-            final Offence shared = fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G)))), 0, 0);
-
-            assertThat(shared.getIndicatedPlea().getIndicatedPleaValue(), is(INDICATED_NOT_GUILTY));
-            assertThat(shared.getIndicatedPlea().getOriginatingHearingId(), is(fixture.hearingId()));
-            assertThat(shared.getConvictionDate(), is(nullValue()));
-        }
-
-        @Test
-        void grantAmendedToRefusalRestoresTheClonedIndicatedPleaAndConvictionDate() {
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuiltyPlea()
-                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-            final UUID grantLineId = randomUUID();
-            fixture.share(singletonList(fixture.applicationResult(0, G, grantLineId, false, null)));
-
-            final List<Object> events = fixture.share(amendGrantToRefusal(fixture, grantLineId));
-
-            for (final Offence offence : List.of(fixture.sharedApplicationOffence(resultsShared(events), 0, 0), fixture.aggregateApplicationOffence(0, 0))) {
-                assertThat(offence.getIndicatedPlea().getIndicatedPleaValue(), is(INDICATED_GUILTY));
-                assertThat(offence.getIndicatedPlea().getOriginatingHearingId(), is(fixture.originatingHearingId()));
-                assertThat(offence.getConvictionDate(), is(fixture.originalConvictionDate()));
-            }
-            assertThat(fieldsChanged(clonedValuesAdjusted(events).get(0).path("offences").get(0)), containsInAnyOrder("indicatedPlea", "convictionDate"));
-        }
-
-        @Test
-        void anIndicatedPleaEnteredAtARefusedHearingIsDiscarded() {
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuiltyPlea()
-                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-            fixture.enterIndicatedPlea(0, 0, INDICATED_NOT_GUILTY);
-
-            final Offence shared = fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, RFSD)))), 0, 0);
-
-            assertThat(shared.getIndicatedPlea().getIndicatedPleaValue(), is(INDICATED_GUILTY));
-            assertThat(shared.getIndicatedPlea().getOriginatingHearingId(), is(fixture.originatingHearingId()));
-            assertThat(shared.getConvictionDate(), is(fixture.originalConvictionDate()));
-            assertThat(fixture.history().entered(fixture.applicationId(0), fixture.offenceId(0, 0)),
-                    is(fixture.history().cloned(fixture.applicationId(0), fixture.offenceId(0, 0))));
         }
     }
 

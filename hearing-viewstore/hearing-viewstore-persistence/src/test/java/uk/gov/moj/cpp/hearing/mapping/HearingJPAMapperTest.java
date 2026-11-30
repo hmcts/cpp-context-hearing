@@ -228,7 +228,7 @@ public class HearingJPAMapperTest {
     }
 
     @Test
-    public void shouldSetPleaIndicatedPleaVerdictAndConvictionDateOfOneApplicationOffence() {
+    public void shouldSetPleaVerdictAndConvictionDateOfOneApplicationOffence() {
         final UUID courtAppId = randomUUID();
         final UUID offenceId = randomUUID();
         final uk.gov.justice.core.courts.Offence otherOffence = uk.gov.justice.core.courts.Offence.offence().withId(randomUUID()).build();
@@ -241,24 +241,22 @@ public class HearingJPAMapperTest {
         when(courtApplicationsSerializer.courtApplications(any(String.class))).thenReturn(courtApplications);
         when(courtApplicationsSerializer.json(any())).thenReturn("EFG");
         final Plea plea = Plea.plea().withOffenceId(offenceId).withPleaValue("GUILTY").build();
-        final IndicatedPlea indicatedPlea = IndicatedPlea.indicatedPlea().withOffenceId(offenceId).withIndicatedPleaValue(IndicatedPleaValue.INDICATED_GUILTY).build();
         final Verdict verdict = Verdict.verdict().withOffenceId(offenceId).build();
         final LocalDate convictionDate = LocalDate.now();
 
-        final String strResult = hearingJPAMapper.updateOffenceValuesInCourtApplication("", courtAppId, offenceId, plea, indicatedPlea, verdict, convictionDate);
+        final String strResult = hearingJPAMapper.updateOffenceValuesInCourtApplication("", courtAppId, offenceId, plea, verdict, convictionDate);
 
         verify(courtApplicationsSerializer).json(courtApplicationCaptor.capture());
         final List<uk.gov.justice.core.courts.Offence> offences = courtApplicationCaptor.getValue().get(0).getCourtApplicationCases().get(0).getOffences();
         assertThat(strResult, is("EFG"));
         assertThat(offences.get(0).getPlea(), is(plea));
-        assertThat(offences.get(0).getIndicatedPlea(), is(indicatedPlea));
         assertThat(offences.get(0).getVerdict(), is(verdict));
         assertThat(offences.get(0).getConvictionDate(), is(convictionDate));
         assertThat(offences.get(1), is(otherOffence));
     }
 
     @Test
-    public void shouldClearPleaIndicatedPleaVerdictAndConvictionDateOfOneApplicationOffence() {
+    public void shouldClearPleaVerdictAndConvictionDateOfOneApplicationOffence() {
         final UUID courtAppId = randomUUID();
         final UUID offenceId = randomUUID();
         final List<CourtApplication> courtApplications = singletonList(CourtApplication.courtApplication()
@@ -266,7 +264,6 @@ public class HearingJPAMapperTest {
                 .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
                         .withOffences(singletonList(uk.gov.justice.core.courts.Offence.offence().withId(offenceId)
                                 .withPlea(Plea.plea().withOffenceId(offenceId).withPleaValue("GUILTY").build())
-                                .withIndicatedPlea(IndicatedPlea.indicatedPlea().withOffenceId(offenceId).withIndicatedPleaValue(IndicatedPleaValue.INDICATED_GUILTY).build())
                                 .withVerdict(Verdict.verdict().withOffenceId(offenceId).build())
                                 .withConvictionDate(LocalDate.now())
                                 .build()))
@@ -275,12 +272,11 @@ public class HearingJPAMapperTest {
         when(courtApplicationsSerializer.courtApplications(any(String.class))).thenReturn(courtApplications);
         when(courtApplicationsSerializer.json(any())).thenReturn("EFG");
 
-        hearingJPAMapper.updateOffenceValuesInCourtApplication("", courtAppId, offenceId, null, null, null, null);
+        hearingJPAMapper.updateOffenceValuesInCourtApplication("", courtAppId, offenceId, null, null, null);
 
         verify(courtApplicationsSerializer).json(courtApplicationCaptor.capture());
         final uk.gov.justice.core.courts.Offence offence = courtApplicationCaptor.getValue().get(0).getCourtApplicationCases().get(0).getOffences().get(0);
         assertThat(offence.getPlea(), nullValue());
-        assertThat(offence.getIndicatedPlea(), nullValue());
         assertThat(offence.getVerdict(), nullValue());
         assertThat(offence.getConvictionDate(), nullValue());
     }

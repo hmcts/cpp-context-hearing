@@ -4,8 +4,6 @@ import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 
-import uk.gov.justice.core.courts.IndicatedPlea;
-import uk.gov.justice.core.courts.IndicatedPleaValue;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 
@@ -22,7 +20,7 @@ class ApplicationOffenceValueHistoryTest {
     private final ApplicationOffenceValueHistory history = new ApplicationOffenceValueHistory();
     private final UUID applicationId = randomUUID();
     private final UUID offenceId = randomUUID();
-    private final ApplicationOffenceValues arrival = new ApplicationOffenceValues(plea("GUILTY"), indicatedPlea(IndicatedPleaValue.INDICATED_GUILTY), null, CLONED_DATE);
+    private final ApplicationOffenceValues arrival = new ApplicationOffenceValues(plea("GUILTY"), null, CLONED_DATE);
 
     @Test
     void arrivalIsRecordedAsClonedAndAsEntered() {
@@ -48,11 +46,11 @@ class ApplicationOffenceValueHistoryTest {
         final UUID otherApplicationId = randomUUID();
         history.recordArrival(applicationId, offenceId, arrival);
         history.recordArrival(otherApplicationId, offenceId, arrival);
-        final IndicatedPlea enteredIndicatedPlea = indicatedPlea(IndicatedPleaValue.INDICATED_NOT_GUILTY);
+        final Plea enteredPlea = plea("NOT_GUILTY");
 
-        history.recordEntered(offenceId, values -> values.withIndicatedPlea(enteredIndicatedPlea));
+        history.recordEntered(offenceId, values -> values.withPlea(enteredPlea));
 
-        final ApplicationOffenceValues expected = arrival.withIndicatedPlea(enteredIndicatedPlea);
+        final ApplicationOffenceValues expected = arrival.withPlea(enteredPlea);
         assertThat(history.entered(applicationId, offenceId), is(Optional.of(expected)));
         assertThat(history.entered(otherApplicationId, offenceId), is(Optional.of(expected)));
         assertThat(history.cloned(applicationId, offenceId), is(Optional.of(arrival)));
@@ -88,10 +86,5 @@ class ApplicationOffenceValueHistoryTest {
 
     private Plea plea(final String pleaValue) {
         return Plea.plea().withOffenceId(offenceId).withOriginatingHearingId(randomUUID()).withPleaDate(CLONED_DATE).withPleaValue(pleaValue).build();
-    }
-
-    private IndicatedPlea indicatedPlea(final IndicatedPleaValue indicatedPleaValue) {
-        return IndicatedPlea.indicatedPlea().withOffenceId(offenceId).withOriginatingHearingId(randomUUID())
-                .withIndicatedPleaDate(CLONED_DATE).withIndicatedPleaValue(indicatedPleaValue).build();
     }
 }

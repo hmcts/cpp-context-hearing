@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 /**
- * For each STAT DEC application offence: the plea, indicated plea, verdict and conviction date it was cloned with,
+ * For each STAT DEC application offence: the plea, verdict and conviction date it was cloned with,
  * and the values the adviser has entered since. The value a share clears to or restores to is computed
  * from these, never from the current values, which the system's own adjustments change.
  * <ul>

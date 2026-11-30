@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
   "id": "http://justice.gov.uk/json/schemas/hearing/hearing.events.application-cloned-values-adjusted.json",
-  "description": "Sharing a STAT DEC application's result cleared (granted) or restored (not granted) the plea, indicated plea, verdict and conviction date cloned onto its offences from an earlier hearing.",
+  "description": "Sharing a STAT DEC application's result cleared (granted) or restored (not granted) the plea, verdict and conviction date cloned onto its offences from an earlier hearing.",
   "type": "object",
   "properties": {
     "hearingId": {
@@ -57,7 +57,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["plea", "indicatedPlea", "verdict", "convictionDate"]
+            "enum": ["plea", "verdict", "convictionDate"]
           }
         },
         "previous": {
@@ -80,9 +80,6 @@
       "properties": {
         "plea": {
           "$ref": "http://justice.gov.uk/core/courts/plea.json"
-        },
-        "indicatedPlea": {
-          "$ref": "http://justice.gov.uk/core/courts/indicatedPlea.json"
         },
         "verdict": {
           "$ref": "http://justice.gov.uk/core/courts/verdict.json"

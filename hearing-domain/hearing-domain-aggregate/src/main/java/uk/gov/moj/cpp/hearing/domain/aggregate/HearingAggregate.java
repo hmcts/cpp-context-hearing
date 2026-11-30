@@ -149,7 +149,6 @@ import uk.gov.moj.cpp.hearing.domain.event.HearingTrialType;
 import uk.gov.moj.cpp.hearing.domain.event.HearingTrialVacated;
 import uk.gov.moj.cpp.hearing.domain.event.HearingUnallocated;
 import uk.gov.moj.cpp.hearing.domain.event.HearingUnlocked;
-import uk.gov.moj.cpp.hearing.domain.event.IndicatedPleaUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.InheritedPlea;
 import uk.gov.moj.cpp.hearing.domain.event.InheritedVerdictAdded;
 import uk.gov.moj.cpp.hearing.domain.event.InterpreterIntermediaryAdded;
@@ -316,7 +315,6 @@ public class HearingAggregate implements Aggregate {
                 when(HearingDetailChanged.class).apply(hearingDelegate::handleHearingDetailChanged),
                 when(InheritedPlea.class).apply(pleaDelegate::handleInheritedPlea),
                 when(PleaUpsert.class).apply(pleaDelegate::handlePleaUpsert),
-                when(IndicatedPleaUpdated.class).apply(pleaDelegate::handleIndicatedPleaUpdated),
                 when(ProsecutionCounselAdded.class).apply(prosecutionCounselDelegate::handleProsecutionCounselAdded),
                 when(ProsecutionCounselRemoved.class).apply(prosecutionCounselDelegate::handleProsecutionCounselRemoved),
                 when(ProsecutionCounselUpdated.class).apply(prosecutionCounselDelegate::handleProsecutionCounselUpdated),
