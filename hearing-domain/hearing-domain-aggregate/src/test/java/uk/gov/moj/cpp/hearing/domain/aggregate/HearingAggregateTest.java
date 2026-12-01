@@ -2172,7 +2172,7 @@ public class HearingAggregateTest {
         final UUID hearingId = randomUUID();
 
         final HearingAggregate hearingAggregate = new HearingAggregate();
-        final Stream<Object> stream = hearingAggregate.bookProvisionalHearingSlots(hearingId, provisionalHearingSlotInfos, null, null, null);
+        final Stream<Object> stream = hearingAggregate.bookProvisionalHearingSlots(hearingId, provisionalHearingSlotInfos, null, null, null, null);
 
         final List<Object> objectList = stream.toList();
         assertThat(objectList, hasSize(1));
