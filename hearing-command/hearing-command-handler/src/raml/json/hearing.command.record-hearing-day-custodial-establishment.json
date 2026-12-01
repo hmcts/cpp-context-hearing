@@ -1,0 +1,10 @@
+{
+  "hearingId": "7e2f843e-d639-40b3-8611-8015f3a18958",
+  "hearingDay": "2026-12-01",
+  "establishments": [
+    {
+      "personId": "a2c3f0d4-6c2b-4d0e-9a51-2b7f3c1d8e90",
+      "establishment": "HMP Example"
+    }
+  ]
+}

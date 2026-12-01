@@ -67,6 +67,7 @@ public class HearingCommandHandlerRamlConfigTest {
                 ClearVacatedReasonCommandHandler.class,
                 HearingVacatedTrialDetailUpdateCommandHandler.class,
                 CancelHearingDaysCommandHandler.class,
+                HearingDayCustodialEstablishmentCommandHandler.class,
                 RemoveTargetsCommandHandler.class,
                 AddMasterDefendantIdToDefendantCommandHandler.class,
                 RequestApprovalCommandHandler.class,

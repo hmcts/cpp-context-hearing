@@ -274,6 +274,10 @@ subscriptions_descriptor:
         - name: hearing.hearing-days-cancelled
           schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/hearing.hearing-days-cancelled.json
 
+        # Custodial establishment per hearing day (multi-day hearings)
+        - name: hearing.events.hearing-day-custodial-establishment-recorded
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/hearing.events.hearing-day-custodial-establishment-recorded.json
+
         - name: hearing.target-removed
           schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/hearing.target-removed.json
 
