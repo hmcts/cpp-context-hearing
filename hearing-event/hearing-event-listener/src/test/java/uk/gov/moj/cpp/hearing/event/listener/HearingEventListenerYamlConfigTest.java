@@ -261,7 +261,8 @@ public class HearingEventListenerYamlConfigTest {
                 HearingJudiciaryListener.class,
                 TargetUpdatedEventListener.class,
                 UpdateHearingDayBdfEventListener.class,
-                PtphDetailEventListener.class));
+                PtphDetailEventListener.class,
+                HearingDayCustodialEstablishmentEventListener.class));
 
         yamlEventNames = new SubscriptionsDescriptorLoader(PATH_TO_YAML).eventNames();
     }

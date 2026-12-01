@@ -69,6 +69,8 @@ import uk.gov.justice.core.courts.YouthCourt;
 import uk.gov.justice.domain.aggregate.Aggregate;
 import uk.gov.moj.cpp.hearing.command.ReusableInfo;
 import uk.gov.moj.cpp.hearing.command.ReusableInfoResults;
+import uk.gov.moj.cpp.hearing.command.HearingDayEstablishment;
+import uk.gov.moj.cpp.hearing.command.RecordedHearingDayEstablishment;
 import uk.gov.moj.cpp.hearing.command.bookprovisional.ProvisionalHearingSlotInfo;
 import uk.gov.moj.cpp.hearing.command.defendant.Defendant;
 import uk.gov.moj.cpp.hearing.command.defendant.DefendantWelshInfo;
@@ -86,6 +88,7 @@ import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingAggregateMomento;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingDelegate;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingEventDelegate;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingPtphDetailDelegate;
+import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingDayCustodialEstablishmentDates;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingTrialTypeDelegate;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.InterpreterIntermediaryDelegate;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.NowDelegate;
@@ -135,6 +138,7 @@ import uk.gov.moj.cpp.hearing.domain.event.ExistingHearingUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.HearingAmended;
 import uk.gov.moj.cpp.hearing.domain.event.HearingBreachApplicationsAdded;
 import uk.gov.moj.cpp.hearing.domain.event.HearingBreachApplicationsToBeAddedReceived;
+import uk.gov.moj.cpp.hearing.domain.event.HearingDayCustodialEstablishmentRecorded;
 import uk.gov.moj.cpp.hearing.domain.event.HearingDaysWithoutCourtCentreCorrected;
 import uk.gov.moj.cpp.hearing.domain.event.HearingDeleted;
 import uk.gov.moj.cpp.hearing.domain.event.HearingDetailChanged;
@@ -1485,6 +1489,47 @@ public class HearingAggregate implements Aggregate {
 
     public Stream<Object> cancelHearingDays(final UUID hearingId, final List<HearingDay> hearingDays) {
         return this.apply(this.hearingDelegate.cancelHearingDays(hearingId, hearingDays));
+    }
+
+    /**
+     * Records the custodial establishments resulted on {@code hearingDay} of a multi-day hearing.
+     * For each person, the days are that day plus every later future day on which the person has
+     * not been resulted yet. A rejected command never throws: it is turned into
+     * {@code hearing.hearing-change-ignored}, like the other hearing commands.
+     */
+    public Stream<Object> recordHearingDayCustodialEstablishment(final UUID hearingId,
+                                                                 final LocalDate hearingDay,
+                                                                 final List<HearingDayEstablishment> establishments) {
+        if (isNull(this.momento.getHearing()) || this.momento.isDeletedOrDuplicated()) {
+            return this.apply(Stream.of(this.hearingDelegate.generateHearingIgnoredMessage(
+                    "Rejecting 'hearing.command.record-hearing-day-custodial-establishment' as hearing not found, deleted or duplicate", hearingId)));
+        }
+
+        final List<RecordedHearingDayEstablishment> recorded = establishments.stream()
+                .map(establishment -> new RecordedHearingDayEstablishment(
+                        establishment.getPersonId(),
+                        establishment.getEstablishment(),
+                        establishment.getApplicationId(),
+                        HearingDayCustodialEstablishmentDates.datesToRecord(
+                                this.momento.getHearing().getHearingDays(), hearingDay, day -> isSharedForThePerson(day, establishment))))
+                .toList();
+
+        return this.apply(Stream.of(new HearingDayCustodialEstablishmentRecorded(hearingId, hearingDay, recorded)));
+    }
+
+    /**
+     * Whether the person was already resulted on the given day: a shared target of that day is the
+     * person's application, for an application subject, or is a case target (no application id)
+     * carrying the person's defendant id, for a case defendant.
+     */
+    private boolean isSharedForThePerson(final LocalDate day, final HearingDayEstablishment establishment) {
+        final Map<UUID, Target2> sharedTargets = this.momento.getMultiDaySavedTargets().get(day);
+        if (isNull(sharedTargets)) {
+            return false;
+        }
+        return sharedTargets.values().stream().anyMatch(target -> nonNull(establishment.getApplicationId())
+                ? establishment.getApplicationId().equals(target.getApplicationId())
+                : isNull(target.getApplicationId()) && establishment.getPersonId().equals(target.getDefendantId()));
     }
 
     public Stream<Object> removeTarget(final UUID hearingId, final UUID targetId) {

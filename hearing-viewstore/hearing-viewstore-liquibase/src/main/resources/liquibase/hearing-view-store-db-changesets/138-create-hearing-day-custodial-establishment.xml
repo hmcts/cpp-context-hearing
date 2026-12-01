@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.3.xsd">
+
+    <changeSet id="138" author="hearing" logicalFilePath="138-create-hearing-day-custodial-establishment.xml">
+
+        <createTable tableName="ha_hearing_day_custodial_establishment">
+
+            <column name="hearing_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="person_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="hearing_date" type="DATE">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="establishment" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+
+        </createTable>
+
+        <addPrimaryKey tableName="ha_hearing_day_custodial_establishment"
+                       columnNames="hearing_id, person_id, hearing_date"
+                       constraintName="ha_hearing_day_custodial_establishment_pk"/>
+
+        <rollback>
+            <dropTable tableName="ha_hearing_day_custodial_establishment"/>
+        </rollback>
+
+    </changeSet>
+
+</databaseChangeLog>
