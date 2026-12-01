@@ -15,6 +15,7 @@ import uk.gov.justice.core.courts.CourtOrder;
 import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.HearingLanguage;
 import uk.gov.justice.core.courts.Offence;
+import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.PleaModel;
 import uk.gov.justice.core.courts.Verdict;
 import uk.gov.justice.hearing.courts.ApplicationCourtListRestriction;
@@ -318,6 +319,36 @@ public class HearingJPAMapper {
                         .withConvictionDate(convictedDate)
                         .build())
                 .build();
+    }
+
+    /**
+     * Sets the plea, verdict and conviction date of one offence of one court application; a null
+     * value clears the field (hearing.events.application-cloned-values-adjusted).
+     */
+    public String updateOffenceValuesInCourtApplication(final String courtApplicationsJson, final UUID courtApplicationId, final UUID offenceId,
+                                                        final Plea plea, final Verdict verdict, final LocalDate convictionDate) {
+        final List<CourtApplication> courtApplications = courtApplicationsSerializer.courtApplications(courtApplicationsJson);
+        if (courtApplications == null) {
+            return courtApplicationsJson;
+        }
+        final List<CourtApplication> updatedCourtApplications = courtApplications.stream()
+                .map(application -> !application.getId().equals(courtApplicationId) || application.getCourtApplicationCases() == null ? application :
+                        CourtApplication.courtApplication().withValuesFrom(application)
+                                .withCourtApplicationCases(application.getCourtApplicationCases().stream()
+                                        .map(applicationCase -> CourtApplicationCase.courtApplicationCase().withValuesFrom(applicationCase)
+                                                .withOffences(ofNullable(applicationCase.getOffences()).map(offences -> offences.stream()
+                                                        .map(offence -> !offence.getId().equals(offenceId) ? offence :
+                                                                Offence.offence().withValuesFrom(offence)
+                                                                        .withPlea(plea)
+                                                                        .withVerdict(verdict)
+                                                                        .withConvictionDate(convictionDate)
+                                                                        .build())
+                                                        .collect(toList())).orElse(null))
+                                                .build())
+                                        .collect(toList()))
+                                .build())
+                .collect(toList());
+        return courtApplicationsSerializer.json(updatedCourtApplications);
     }
 
     public String updatePleaOnOffencesInCourtApplication(final String courtApplicationsJson, final PleaModel pleaModel) {

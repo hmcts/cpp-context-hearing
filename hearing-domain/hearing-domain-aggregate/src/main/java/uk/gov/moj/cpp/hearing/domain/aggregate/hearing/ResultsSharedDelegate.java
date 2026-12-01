@@ -26,6 +26,9 @@ import uk.gov.moj.cpp.hearing.domain.event.HearingAmended;
 import uk.gov.moj.cpp.hearing.domain.event.HearingLocked;
 import uk.gov.moj.cpp.hearing.domain.event.HearingLockedByOtherUser;
 import uk.gov.moj.cpp.hearing.domain.event.ApplicationFinalisedOnTargetUpdated;
+import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationClonedValuesAdjusted;
+import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationClonedValuesAdjusted.Adjustment;
+import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 import uk.gov.moj.cpp.hearing.domain.event.result.DaysResultLinesStatusUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.result.DraftResultDeletedV2;
 import uk.gov.moj.cpp.hearing.domain.event.result.DraftResultSaved;
@@ -144,11 +147,72 @@ public class ResultsSharedDelegate implements Serializable {
                         .flatMap(target2 -> target2.getResultLines().stream()
                                 .map( resultLine -> convertResultLine2ToSharedResultsCommandResultLineV2(target2,resultLine))).collect(Collectors.toList()));
         this.momento.setHearing(resultsShared.getHearing());
+        recordApplicationsJoiningAtShare(resultsShared.getHearing());
         this.momento.getHearing().setYouthCourt(resultsShared.getHearing().getYouthCourt());
         this.momento.getHearing().setHasSharedResults(true);
     }
 
+    /**
+     * A STAT DEC application that first arrives with the share (additionalApplications) was never held by the
+     * aggregate. Offences its adjustment changed were recorded from their previous values when the adjustment was
+     * applied; the rest arrived with the values shared.
+     */
+    private void recordApplicationsJoiningAtShare(final Hearing sharedHearing) {
+        ofNullable(sharedHearing).map(Hearing::getCourtApplications).map(Collection::stream).orElseGet(Stream::empty)
+                .forEach(courtApplication -> ApplicationClonedValuesAdjuster.recordArrival(this.momento.getApplicationOffenceValueHistory(), courtApplication));
+    }
 
+    /**
+     * Each listed application offence takes its adjusted plea, verdict and conviction date, in the
+     * aggregate's maps and on the hearing's application offences. A restore also discards the values the
+     * adviser entered: they are reset to the cloned values.
+     */
+    public void handleApplicationClonedValuesAdjusted(final ApplicationClonedValuesAdjusted applicationClonedValuesAdjusted) {
+        final UUID applicationId = applicationClonedValuesAdjusted.getApplicationId();
+        final ApplicationOffenceValueHistory history = this.momento.getApplicationOffenceValueHistory();
+        applicationClonedValuesAdjusted.getOffences().forEach(adjustedOffence -> {
+            // an application joining at share is first seen here, holding its previous values
+            history.recordArrival(applicationId, adjustedOffence.getOffenceId(), adjustedOffence.getPrevious());
+            setApplicationOffenceValues(applicationId, adjustedOffence.getOffenceId(), adjustedOffence.getAdjusted());
+            if (applicationClonedValuesAdjusted.getAdjustment() == Adjustment.RESTORED) {
+                history.resetEnteredToCloned(applicationId, adjustedOffence.getOffenceId());
+            }
+        });
+    }
+
+    private void setApplicationOffenceValues(final UUID applicationId, final UUID offenceId, final ApplicationOffenceValues values) {
+        putOrRemove(this.momento.getPleas(), offenceId, values.getPlea());
+        putOrRemove(this.momento.getVerdicts(), offenceId, values.getVerdict());
+        putOrRemove(this.momento.getConvictionDates(), offenceId, values.getConvictionDate());
+
+        ofNullable(this.momento.getHearing()).map(Hearing::getCourtApplications).map(Collection::stream).orElseGet(Stream::empty)
+                .filter(courtApplication -> courtApplication.getId().equals(applicationId))
+                .flatMap(ApplicationClonedValuesAdjuster::applicationOffences)
+                .filter(offence -> offence.getId().equals(offenceId))
+                .forEach(offence -> {
+                    offence.setPlea(values.getPlea());
+                    offence.setVerdict(values.getVerdict());
+                    offence.setConvictionDate(values.getConvictionDate());
+                });
+    }
+
+    private static <T> void putOrRemove(final Map<UUID, T> values, final UUID offenceId, final T value) {
+        if (nonNull(value)) {
+            values.put(offenceId, value);
+        } else {
+            values.remove(offenceId);
+        }
+    }
+
+    /**
+     * hearing-extended re-delivers an application with the values it was cloned with; for a STAT DEC whose outcome
+     * the hearing has already shared, the cleared or restored values are re-applied.
+     */
+    public Stream<Object> reapplyClonedValuesAdjustment(final UUID hearingId, final UUID applicationId, final ZonedDateTime adjustedTime) {
+        return new ApplicationClonedValuesAdjuster(this.momento).reapply(hearingId, applicationId, adjustedTime)
+                .map(Stream::<Object>of)
+                .orElseGet(Stream::empty);
+    }
 
     private void recordTargetsSharedAndResetTransientTargets() {
         final Collection<Target2> transientValues = this.momento.getTransientTargets().values();
@@ -616,6 +680,9 @@ public class ResultsSharedDelegate implements Serializable {
             });
         }
 
+        final List<ApplicationClonedValuesAdjusted> clonedValuesAdjustments = new ApplicationClonedValuesAdjuster(momento)
+                .adjust(hearingId, hearingDay, sharedTime, hearing, resultLines);
+
         final List<Target2> updatedFinalTargets = updateApplicationFinalisedFlag(finalTargets.values());
         final ResultsSharedV3.Builder resultsSharedV3Builder = ResultsSharedV3.builder()
                 .withIsReshare(previouslyShared)
@@ -640,6 +707,7 @@ public class ResultsSharedDelegate implements Serializable {
 
         final ResultsSharedV3 resultsSharedV3 = resultsSharedV3Builder.build();
         streamBuilder.add(resultsSharedSuccess);
+        clonedValuesAdjustments.forEach(streamBuilder::add);
         streamBuilder.add(resultsSharedV3);
 
         isHearingVacatedRequired(hearing, resultsSharedV3, streamBuilder);

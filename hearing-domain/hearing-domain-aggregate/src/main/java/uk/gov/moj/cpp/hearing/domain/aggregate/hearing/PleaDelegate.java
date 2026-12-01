@@ -96,6 +96,9 @@ public class PleaDelegate implements Serializable {
                 .filter(app -> app.getId().equals(applicationId))
                 .forEach(this::setApplicationPlea);
 
+        if (nonNull(offenceId)) {
+            this.momento.getApplicationOffenceValueHistory().recordEntered(offenceId, values -> values.withPlea(pleaUpsert.getPleaModel().getPlea()));
+        }
     }
 
 

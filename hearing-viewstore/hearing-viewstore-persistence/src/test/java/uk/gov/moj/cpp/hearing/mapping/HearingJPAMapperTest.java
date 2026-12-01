@@ -228,6 +228,60 @@ public class HearingJPAMapperTest {
     }
 
     @Test
+    public void shouldSetPleaVerdictAndConvictionDateOfOneApplicationOffence() {
+        final UUID courtAppId = randomUUID();
+        final UUID offenceId = randomUUID();
+        final uk.gov.justice.core.courts.Offence otherOffence = uk.gov.justice.core.courts.Offence.offence().withId(randomUUID()).build();
+        final List<CourtApplication> courtApplications = singletonList(CourtApplication.courtApplication()
+                .withId(courtAppId)
+                .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
+                        .withOffences(Arrays.asList(uk.gov.justice.core.courts.Offence.offence().withId(offenceId).build(), otherOffence))
+                        .build()))
+                .build());
+        when(courtApplicationsSerializer.courtApplications(any(String.class))).thenReturn(courtApplications);
+        when(courtApplicationsSerializer.json(any())).thenReturn("EFG");
+        final Plea plea = Plea.plea().withOffenceId(offenceId).withPleaValue("GUILTY").build();
+        final Verdict verdict = Verdict.verdict().withOffenceId(offenceId).build();
+        final LocalDate convictionDate = LocalDate.now();
+
+        final String strResult = hearingJPAMapper.updateOffenceValuesInCourtApplication("", courtAppId, offenceId, plea, verdict, convictionDate);
+
+        verify(courtApplicationsSerializer).json(courtApplicationCaptor.capture());
+        final List<uk.gov.justice.core.courts.Offence> offences = courtApplicationCaptor.getValue().get(0).getCourtApplicationCases().get(0).getOffences();
+        assertThat(strResult, is("EFG"));
+        assertThat(offences.get(0).getPlea(), is(plea));
+        assertThat(offences.get(0).getVerdict(), is(verdict));
+        assertThat(offences.get(0).getConvictionDate(), is(convictionDate));
+        assertThat(offences.get(1), is(otherOffence));
+    }
+
+    @Test
+    public void shouldClearPleaVerdictAndConvictionDateOfOneApplicationOffence() {
+        final UUID courtAppId = randomUUID();
+        final UUID offenceId = randomUUID();
+        final List<CourtApplication> courtApplications = singletonList(CourtApplication.courtApplication()
+                .withId(courtAppId)
+                .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
+                        .withOffences(singletonList(uk.gov.justice.core.courts.Offence.offence().withId(offenceId)
+                                .withPlea(Plea.plea().withOffenceId(offenceId).withPleaValue("GUILTY").build())
+                                .withVerdict(Verdict.verdict().withOffenceId(offenceId).build())
+                                .withConvictionDate(LocalDate.now())
+                                .build()))
+                        .build()))
+                .build());
+        when(courtApplicationsSerializer.courtApplications(any(String.class))).thenReturn(courtApplications);
+        when(courtApplicationsSerializer.json(any())).thenReturn("EFG");
+
+        hearingJPAMapper.updateOffenceValuesInCourtApplication("", courtAppId, offenceId, null, null, null);
+
+        verify(courtApplicationsSerializer).json(courtApplicationCaptor.capture());
+        final uk.gov.justice.core.courts.Offence offence = courtApplicationCaptor.getValue().get(0).getCourtApplicationCases().get(0).getOffences().get(0);
+        assertThat(offence.getPlea(), nullValue());
+        assertThat(offence.getVerdict(), nullValue());
+        assertThat(offence.getConvictionDate(), nullValue());
+    }
+
+    @Test
     public void ShouldUpdateConvictedDateForOffenceUnderCourtApplicationCourtOrder() {
         final UUID courtAppId = randomUUID();
         final UUID offenceId = randomUUID();

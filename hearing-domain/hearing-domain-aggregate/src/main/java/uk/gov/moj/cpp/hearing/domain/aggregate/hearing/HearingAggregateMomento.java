@@ -17,7 +17,7 @@ import static uk.gov.moj.cpp.util.ReportingRestrictionHelper.dedupAllReportingRe
 @SuppressWarnings({"squid:S2384", "PMD.BeanMembersShouldSerialize"})
 public class HearingAggregateMomento implements Serializable {
 
-    private static final long serialVersionUID = -561416825201569301L;
+    private static final long serialVersionUID = -561416825201569303L;
 
     private final Map<UUID, HearingEventDelegate.HearingEvent> hearingEvents = new HashMap<>();
     private final Map<UUID, ProsecutionCounsel> prosecutionCounsels = new HashMap<>();
@@ -51,6 +51,8 @@ public class HearingAggregateMomento implements Serializable {
     private Map<LocalDate, Map<UUID, Target2>> multiDaySavedTargets = new HashMap<>();
     private Map<LocalDate, Map<UUID, CompletedResultLineStatus>> multiDayCompletedResultLinesStatus = new HashMap<>();
     private Map<LocalDate, Boolean> isHearingDayPreviouslyShared = new HashMap<>();
+    // STAT DEC application offences: values as cloned and as entered by the adviser
+    private final ApplicationOffenceValueHistory applicationOffenceValueHistory = new ApplicationOffenceValueHistory();
 
     private  List<UUID> breachApplicationsToBeAdded;
 
@@ -253,6 +255,10 @@ public class HearingAggregateMomento implements Serializable {
 
     public boolean isDeletedOrDuplicated()  {
         return this.isDeleted() || this.isDuplicate();
+    }
+
+    public ApplicationOffenceValueHistory getApplicationOffenceValueHistory() {
+        return applicationOffenceValueHistory;
     }
 
     /**

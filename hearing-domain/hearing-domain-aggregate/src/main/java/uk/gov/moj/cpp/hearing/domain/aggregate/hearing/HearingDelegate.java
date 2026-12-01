@@ -123,6 +123,10 @@ public class HearingDelegate implements Serializable {
                     .forEach(this::keepOffence);
         }
 
+        this.momento.getApplicationOffenceValueHistory().reset();
+        ofNullable(this.momento.getHearing().getCourtApplications()).orElse(emptyList())
+                .forEach(this::recordApplicationArrival);
+
         // When initiating, clear old deletion flags
         this.momento.setDeleted(false);
         this.momento.setDuplicate(false);
@@ -145,6 +149,14 @@ public class HearingDelegate implements Serializable {
         if (nonNull(offence.getIndicatedPlea())) {
             this.momento.getIndicatedPlea().put(offenceId, offence.getIndicatedPlea());
         }
+    }
+
+    /**
+     * Records the values a STAT DEC application's offences arrive with, so a share can clear or restore them.
+     * Never overwritten by later arrivals of the same application.
+     */
+    private void recordApplicationArrival(final CourtApplication courtApplication) {
+        ApplicationClonedValuesAdjuster.recordArrival(this.momento.getApplicationOffenceValueHistory(), courtApplication);
     }
 
     public void handleHearingExtended(final HearingExtended hearingExtended) {
@@ -248,6 +260,7 @@ public class HearingDelegate implements Serializable {
                             .collect(Collectors.toList());
 
             newCourtApplications.add(hearingExtended.getCourtApplication());
+            recordApplicationArrival(hearingExtended.getCourtApplication());
             //Adding hearingExtended as we need to reCreate Data again with court details for multiple breach applications
             this.momento.getHearing().setCourtApplications(newCourtApplications);
         }
@@ -520,6 +533,7 @@ public class HearingDelegate implements Serializable {
                     .findFirst();
             previousStoredApplication.ifPresent(courtApplication -> momento.getHearing().getCourtApplications().remove(courtApplication));
             momento.getHearing().getCourtApplications().add(applicationDetailChanged.getCourtApplication());
+            recordApplicationArrival(applicationDetailChanged.getCourtApplication());
         }
     }
 

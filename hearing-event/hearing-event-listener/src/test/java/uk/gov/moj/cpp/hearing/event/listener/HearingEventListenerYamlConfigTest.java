@@ -216,6 +216,7 @@ public class HearingEventListenerYamlConfigTest {
         handlerNames.putAll(getMethodsToHandlerNamesMapFor(HearingEventListener.class,
                 InitiateHearingEventListener.class,
                 PleaUpdateEventListener.class,
+                ApplicationClonedValuesAdjustedEventListener.class,
                 VerdictUpdateEventListener.class,
                 HearingLogEventListener.class,
                 ProsecutionCounselEventListener.class,
