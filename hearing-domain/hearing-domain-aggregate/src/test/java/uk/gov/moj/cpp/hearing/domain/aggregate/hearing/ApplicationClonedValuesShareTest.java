@@ -11,8 +11,8 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedPleaDate.NONE;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedPleaDate.SAME_DAY_AS_APPLICATION;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedValuesDate.NONE;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedValuesDate.SAME_DAY_AS_APPLICATION;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.DISM;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.G;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.GUILTY;
@@ -151,22 +151,51 @@ class ApplicationClonedValuesShareTest {
         }
 
         @Test
-        void pleaDatedOnTheApplicationReceivedDateIsTreatedAsHearingEnteredAndKept() {
-            // same-day boundary is hearing-entered (the rule is strictly "earlier than")
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedPleaDate(SAME_DAY_AS_APPLICATION)
+        void valuesClonedOnTheApplicationReceivedDateAreCleared() {
+            // the case was concluded on the day the application was received: plea, verdict and conviction date
+            // all carry the received date, and are still cloned (the rule is "on or before")
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedValuesDate(SAME_DAY_AS_APPLICATION)
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
 
             final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
 
+            assertCleared(fixture.sharedApplicationOffence(shared, 0, 0));
+        }
+
+        @Test
+        void convictionDateEnteredAtThisHearingDatedOnTheApplicationReceivedDateIsKept() {
+            // a conviction date has no originating hearing: one entered at this hearing on the received date
+            // differs from the cloned conviction date, so it is not inherited and survives the grant
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.enterConvictionDate(0, 0, fixture.applicationReceivedDate());
+
+            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
+
             final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
-            assertThat(offence.getPlea(), is(notNullValue()));
+            assertThat(offence.getPlea(), is(nullValue()));
             assertThat(offence.getVerdict(), is(nullValue()));
+            assertThat(offence.getConvictionDate(), is(fixture.applicationReceivedDate()));
+        }
+
+        @Test
+        void verdictFromAnotherHearingDatedAfterTheApplicationWasReceivedIsKept() {
+            // a verdict passed on from an associated hearing comes from another hearing like a cloned one, but is
+            // dated after the application was received: it was entered on the application, not cloned from the case
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.inheritVerdict(0, 0, GUILTY);
+
+            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
+
+            final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
+            assertThat(offence.getPlea(), is(nullValue()));
+            assertThat(offence.getVerdict(), is(notNullValue()));
+            assertThat(offence.getVerdict().getVerdictDate(), is(fixture.hearingDate()));
         }
 
         @Test
         void datelessMigratedPleaIsTreatedAsClonedAndCleared() {
             // a dateless plea from another hearing is cloned
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedPleaDate(NONE)
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedValuesDate(NONE)
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
 
             final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
@@ -523,6 +552,8 @@ class ApplicationClonedValuesShareTest {
     }
 
     private static void assertClonedValuesPresent(final ClonedValuesFixture fixture, final Offence offence) {
+        assertThat(offence.getPlea(), is(notNullValue()));
+        assertThat(offence.getVerdict(), is(notNullValue()));
         assertThat(offence.getPlea().getOriginatingHearingId(), is(fixture.originatingHearingId()));
         assertThat(offence.getPlea().getPleaValue(), is(GUILTY));
         assertThat(offence.getVerdict().getOriginatingHearingId(), is(fixture.originatingHearingId()));

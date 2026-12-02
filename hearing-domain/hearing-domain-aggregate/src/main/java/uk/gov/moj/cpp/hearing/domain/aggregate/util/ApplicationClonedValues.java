@@ -57,20 +57,32 @@ public final class ApplicationClonedValues {
     }
 
     /**
-     * A conviction date earlier than the application was received cannot have come from this hearing.
+     * A conviction date on or before the day the application was received is treated as inherited from the case.
      */
     public static boolean isInheritedConvictionDate(final LocalDate convictionDate, final CourtApplication courtApplication) {
-        return nonNull(convictionDate) && isBeforeApplicationReceived(convictionDate, courtApplication);
+        return nonNull(convictionDate) && isOnOrBeforeApplicationReceived(convictionDate, courtApplication);
+    }
+
+    /**
+     * As {@link #isInheritedConvictionDate(LocalDate, CourtApplication)}, and also the conviction date the offence
+     * arrived with. A conviction date has no originating hearing, so this tells one entered at a hearing on the
+     * received date apart from the cloned one.
+     *
+     * @param clonedConvictionDate the conviction date the offence arrived with on the application
+     */
+    public static boolean isInheritedConvictionDate(final LocalDate convictionDate, final LocalDate clonedConvictionDate,
+                                                    final CourtApplication courtApplication) {
+        return isInheritedConvictionDate(convictionDate, courtApplication) && convictionDate.equals(clonedConvictionDate);
     }
 
     private static boolean isCloned(final UUID originatingHearingId, final LocalDate date, final UUID currentHearingId, final CourtApplication courtApplication) {
-        // a date on the day the application was received counts as entered at this hearing;
+        // a value from another hearing dated on or before the day the application was received counts as cloned;
         // a dateless value from another hearing counts as cloned
         return !currentHearingId.equals(originatingHearingId)
-                && (isNull(date) || isBeforeApplicationReceived(date, courtApplication));
+                && (isNull(date) || isOnOrBeforeApplicationReceived(date, courtApplication));
     }
 
-    private static boolean isBeforeApplicationReceived(final LocalDate date, final CourtApplication courtApplication) {
-        return nonNull(courtApplication.getApplicationReceivedDate()) && date.isBefore(courtApplication.getApplicationReceivedDate());
+    private static boolean isOnOrBeforeApplicationReceived(final LocalDate date, final CourtApplication courtApplication) {
+        return nonNull(courtApplication.getApplicationReceivedDate()) && !date.isAfter(courtApplication.getApplicationReceivedDate());
     }
 }

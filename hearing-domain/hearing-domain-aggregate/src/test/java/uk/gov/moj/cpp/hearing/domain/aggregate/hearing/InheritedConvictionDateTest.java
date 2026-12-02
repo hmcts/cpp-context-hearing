@@ -6,6 +6,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedValuesDate.SAME_DAY_AS_APPLICATION;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.DISM;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.G;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.GUILTY;
@@ -82,6 +83,22 @@ class InheritedConvictionDateTest {
         final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationOffenceResult(0, 0))));
         assertThat(fixture.sharedApplicationOffence(shared, 0, 0).getConvictionDate(), is(fixture.hearingDate()));
         assertUnchangedClonedValues(fixture, shared, 0, 1);
+    }
+
+    @ParameterizedTest(name = "guilty verdict re-dates a conviction date cloned on the application received date - {0}")
+    @EnumSource(SubjectType.class)
+    void guiltyVerdictReDatesAConvictionDateClonedOnTheApplicationReceivedDate(final SubjectType subject) {
+        // same-day boundary: a conviction date on the day the application was received is inherited (the rule is "on or before")
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedValuesDate(SAME_DAY_AS_APPLICATION)
+                .withApplication(REOPEN, subject, 1).initiate();
+
+        final List<ConvictionDateAdded> added = ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class);
+
+        assertThat(added, hasSize(1));
+        assertThat(added.get(0).getOffenceId(), is(fixture.offenceId(0, 0)));
+        assertThat(added.get(0).getConvictionDate(), is(fixture.hearingDate()));
+        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationOffenceResult(0, 0))));
+        assertThat(fixture.sharedApplicationOffence(shared, 0, 0).getConvictionDate(), is(fixture.hearingDate()));
     }
 
     @ParameterizedTest(name = "sentence-only change keeps cloned values - {0}")

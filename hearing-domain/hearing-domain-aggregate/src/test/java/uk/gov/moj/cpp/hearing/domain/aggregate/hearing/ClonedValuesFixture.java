@@ -29,6 +29,7 @@ import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
 import uk.gov.moj.cpp.hearing.domain.event.ApplicationDetailChanged;
+import uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded;
 import uk.gov.moj.cpp.hearing.domain.event.HearingInitiated;
 import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV3;
@@ -89,9 +90,10 @@ final class ClonedValuesFixture {
     private boolean caseOffenceWithValues;
     private boolean applicationOffenceSharesCaseOffenceId;
     private boolean clonedFromProvedSjp;
-    private ClonedPleaDate clonedPleaDate = ClonedPleaDate.BEFORE_APPLICATION;
+    private ClonedValuesDate clonedValuesDate = ClonedValuesDate.BEFORE_APPLICATION;
 
-    enum ClonedPleaDate {BEFORE_APPLICATION, SAME_DAY_AS_APPLICATION, NONE}
+    /** SAME_DAY_AS_APPLICATION: the case was concluded on the day the application was received, so the cloned verdict and conviction date carry that date too. */
+    enum ClonedValuesDate {BEFORE_APPLICATION, SAME_DAY_AS_APPLICATION, NONE}
 
     ClonedValuesFixture withApplication(final String typeCode, final SubjectType subjectType, final int clonedOffences) {
         applications.add(CourtApplication.courtApplication()
@@ -142,8 +144,8 @@ final class ClonedValuesFixture {
         return this;
     }
 
-    ClonedValuesFixture withClonedPleaDate(final ClonedPleaDate clonedPleaDate) {
-        this.clonedPleaDate = clonedPleaDate;
+    ClonedValuesFixture withClonedValuesDate(final ClonedValuesDate clonedValuesDate) {
+        this.clonedValuesDate = clonedValuesDate;
         return this;
     }
 
@@ -164,7 +166,7 @@ final class ClonedValuesFixture {
                 .collect(toList()));
         hearingDate = firstSittingDay.toLocalDate();
         applicationReceivedDate = hearingDate.minusDays(14);
-        originalConvictionDate = hearingDate.minusYears(1);
+        originalConvictionDate = clonedValuesDate == ClonedValuesDate.SAME_DAY_AS_APPLICATION ? applicationReceivedDate : hearingDate.minusYears(1);
 
         if (applicationOffenceSharesCaseOffenceId) {
             applications.get(0).getCourtApplicationCases().get(0).getOffences().get(0).setId(caseOffence().getId());
@@ -242,6 +244,15 @@ final class ClonedValuesFixture {
      */
     List<Object> extendWithApplication(final int application) {
         return record(aggregate.extend(hearing.getId(), null, null, null, copy(applications.get(application), CourtApplication.class), null, null));
+    }
+
+    /** A conviction date set at this hearing, as hearing.events.conviction-date-added records it. */
+    List<Object> enterConvictionDate(final int application, final int offence, final LocalDate convictionDate) {
+        return record(aggregate.apply(java.util.stream.Stream.of(ConvictionDateAdded.convictionDateAdded()
+                .setHearingId(hearing.getId())
+                .setOffenceId(offenceId(application, offence))
+                .setCourtApplicationId(applicationId(application))
+                .setConvictionDate(convictionDate))));
     }
 
     List<Object> enterPlea(final int application, final int offence, final String pleaValue) {
@@ -489,6 +500,10 @@ final class ClonedValuesFixture {
         return hearingDate;
     }
 
+    LocalDate applicationReceivedDate() {
+        return applicationReceivedDate;
+    }
+
     LocalDate hearingDay(final int index) {
         return hearing.getHearingDays().get(index).getSittingDay().toLocalDate();
     }
@@ -502,7 +517,7 @@ final class ClonedValuesFixture {
     }
 
     private Plea clonedPlea(final UUID offenceId) {
-        switch (clonedPleaDate) {
+        switch (clonedValuesDate) {
             case SAME_DAY_AS_APPLICATION:
                 return plea(offenceId, originatingHearingId, applicationReceivedDate, GUILTY);
             case NONE:
