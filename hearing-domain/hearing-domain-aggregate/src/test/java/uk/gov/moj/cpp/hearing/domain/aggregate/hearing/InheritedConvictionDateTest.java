@@ -6,7 +6,6 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedValuesDate.SAME_DAY_AS_APPLICATION;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.DISM;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.G;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.GUILTY;
@@ -89,7 +88,7 @@ class InheritedConvictionDateTest {
     @EnumSource(SubjectType.class)
     void guiltyVerdictReDatesAConvictionDateClonedOnTheApplicationReceivedDate(final SubjectType subject) {
         // same-day boundary: a conviction date on the day the application was received is inherited (the rule is "on or before")
-        final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedValuesDate(SAME_DAY_AS_APPLICATION)
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedConvictionDateOnApplicationReceivedDate()
                 .withApplication(REOPEN, subject, 1).initiate();
 
         final List<ConvictionDateAdded> added = ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class);
