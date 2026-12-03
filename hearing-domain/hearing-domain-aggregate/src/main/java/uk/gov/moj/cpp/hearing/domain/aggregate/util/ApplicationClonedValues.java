@@ -14,8 +14,8 @@ import java.util.UUID;
  * two questions:
  * <ul>
  *   <li>Was a value on an application offence cloned from the case, or entered at this hearing?
- *   ({@link #isCloned}; a conviction date has no originating hearing, so {@code ApplicationOffenceValueHistory}
- *   records which ones were entered at the hearing)</li>
+ *   ({@link #isEnteredAtThisHearing}; a conviction date has no originating hearing, so
+ *   {@code ApplicationOffenceValueHistory} records which ones were entered at the hearing)</li>
  *   <li>Does the application's type fall under these rules? ({@link #isStatDecApplication} for a
  *   STAT DEC, {@link #isReopenApplication} for a REOPEN).</li>
  * </ul>
@@ -48,17 +48,17 @@ public final class ApplicationClonedValues {
     }
 
     /**
-     * A plea or verdict is entered only at the hearing that gives the application its final result, and is stamped
-     * with that hearing's id. One from any other hearing was cloned from the case.
+     * Whether the plea was entered at this hearing: it carries this hearing's id. A plea or verdict is entered only at
+     * the hearing that gives the application its final result, so one from any other hearing was cloned from the case.
      */
-    public static boolean isCloned(final Plea plea, final UUID currentHearingId) {
-        return nonNull(plea) && !currentHearingId.equals(plea.getOriginatingHearingId());
+    public static boolean isEnteredAtThisHearing(final Plea plea, final UUID currentHearingId) {
+        return nonNull(plea) && currentHearingId.equals(plea.getOriginatingHearingId());
     }
 
     /**
-     * See {@link #isCloned(Plea, UUID)}.
+     * See {@link #isEnteredAtThisHearing(Plea, UUID)}.
      */
-    public static boolean isCloned(final Verdict verdict, final UUID currentHearingId) {
-        return nonNull(verdict) && !currentHearingId.equals(verdict.getOriginatingHearingId());
+    public static boolean isEnteredAtThisHearing(final Verdict verdict, final UUID currentHearingId) {
+        return nonNull(verdict) && currentHearingId.equals(verdict.getOriginatingHearingId());
     }
 }
