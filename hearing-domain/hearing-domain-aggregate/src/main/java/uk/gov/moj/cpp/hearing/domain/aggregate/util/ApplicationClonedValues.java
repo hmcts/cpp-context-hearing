@@ -1,13 +1,11 @@
 package uk.gov.moj.cpp.hearing.domain.aggregate.util;
 
-import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.Verdict;
 
-import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,7 +14,8 @@ import java.util.UUID;
  * two questions:
  * <ul>
  *   <li>Was a value on an application offence cloned from the case, or entered at this hearing?
- *   ({@link #isCloned}, {@link #isInheritedConvictionDate})</li>
+ *   ({@link #isCloned}; a conviction date has no originating hearing, so {@code ApplicationOffenceValueHistory}
+ *   records which ones were entered at the hearing)</li>
  *   <li>Does the application's type fall under these rules? ({@link #isStatDecApplication} for a
  *   STAT DEC, {@link #isReopenApplication} for a REOPEN).</li>
  * </ul>
@@ -48,41 +47,18 @@ public final class ApplicationClonedValues {
         return nonNull(courtApplication) && nonNull(courtApplication.getType()) ? courtApplication.getType().getCode() : null;
     }
 
-    public static boolean isCloned(final Plea plea, final UUID currentHearingId, final CourtApplication courtApplication) {
-        return nonNull(plea) && isCloned(plea.getOriginatingHearingId(), plea.getPleaDate(), currentHearingId, courtApplication);
-    }
-
-    public static boolean isCloned(final Verdict verdict, final UUID currentHearingId, final CourtApplication courtApplication) {
-        return nonNull(verdict) && isCloned(verdict.getOriginatingHearingId(), verdict.getVerdictDate(), currentHearingId, courtApplication);
+    /**
+     * A plea or verdict is entered only at the hearing that gives the application its final result, and is stamped
+     * with that hearing's id. One from any other hearing was cloned from the case.
+     */
+    public static boolean isCloned(final Plea plea, final UUID currentHearingId) {
+        return nonNull(plea) && !currentHearingId.equals(plea.getOriginatingHearingId());
     }
 
     /**
-     * A conviction date on or before the day the application was received is treated as inherited from the case.
+     * See {@link #isCloned(Plea, UUID)}.
      */
-    public static boolean isInheritedConvictionDate(final LocalDate convictionDate, final CourtApplication courtApplication) {
-        return nonNull(convictionDate) && isOnOrBeforeApplicationReceived(convictionDate, courtApplication);
-    }
-
-    /**
-     * As {@link #isInheritedConvictionDate(LocalDate, CourtApplication)}, and also the conviction date the offence
-     * arrived with. A conviction date has no originating hearing, so this tells one entered at a hearing on the
-     * received date apart from the cloned one.
-     *
-     * @param clonedConvictionDate the conviction date the offence arrived with on the application
-     */
-    public static boolean isInheritedConvictionDate(final LocalDate convictionDate, final LocalDate clonedConvictionDate,
-                                                    final CourtApplication courtApplication) {
-        return isInheritedConvictionDate(convictionDate, courtApplication) && convictionDate.equals(clonedConvictionDate);
-    }
-
-    private static boolean isCloned(final UUID originatingHearingId, final LocalDate date, final UUID currentHearingId, final CourtApplication courtApplication) {
-        // a value from another hearing dated on or before the day the application was received counts as cloned;
-        // a dateless value from another hearing counts as cloned
-        return !currentHearingId.equals(originatingHearingId)
-                && (isNull(date) || isOnOrBeforeApplicationReceived(date, courtApplication));
-    }
-
-    private static boolean isOnOrBeforeApplicationReceived(final LocalDate date, final CourtApplication courtApplication) {
-        return nonNull(courtApplication.getApplicationReceivedDate()) && !date.isAfter(courtApplication.getApplicationReceivedDate());
+    public static boolean isCloned(final Verdict verdict, final UUID currentHearingId) {
+        return nonNull(verdict) && !currentHearingId.equals(verdict.getOriginatingHearingId());
     }
 }

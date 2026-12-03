@@ -87,7 +87,7 @@ class InheritedConvictionDateTest {
     @ParameterizedTest(name = "guilty verdict re-dates a conviction date cloned on the application received date - {0}")
     @EnumSource(SubjectType.class)
     void guiltyVerdictReDatesAConvictionDateClonedOnTheApplicationReceivedDate(final SubjectType subject) {
-        // same-day boundary: a conviction date on the day the application was received is inherited (the rule is "on or before")
+        // the case was concluded on the day the application was received: the conviction date is still the cloned one
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedConvictionDateOnApplicationReceivedDate()
                 .withApplication(REOPEN, subject, 1).initiate();
 

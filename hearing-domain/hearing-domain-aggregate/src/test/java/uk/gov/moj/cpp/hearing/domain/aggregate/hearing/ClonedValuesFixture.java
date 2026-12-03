@@ -92,7 +92,6 @@ final class ClonedValuesFixture {
     private boolean clonedFromProvedSjp;
     private boolean clonedConvictionDateOnApplicationReceivedDate;
     private boolean hearingOnApplicationReceivedDate;
-    private boolean valuesFromAnEarlierApplicationHearing;
     private ClonedPleaDate clonedPleaDate = ClonedPleaDate.BEFORE_APPLICATION;
 
     enum ClonedPleaDate {BEFORE_APPLICATION, SAME_DAY_AS_APPLICATION, NONE}
@@ -164,15 +163,6 @@ final class ClonedValuesFixture {
     }
 
     /**
-     * The application offences carry a plea, verdict and conviction date entered at an earlier hearing of the
-     * application (adjourned and relisted to this hearing): another hearing's values, dated after the application was received.
-     */
-    ClonedValuesFixture withValuesFromAnEarlierApplicationHearing() {
-        this.valuesFromAnEarlierApplicationHearing = true;
-        return this;
-    }
-
-    /**
      * Clones only a plea and verdict that are guilty, with the original conviction date, onto
      * every application offence; then initiates the hearing.
      */
@@ -190,9 +180,6 @@ final class ClonedValuesFixture {
         hearingDate = firstSittingDay.toLocalDate();
         applicationReceivedDate = hearingOnApplicationReceivedDate ? hearingDate : hearingDate.minusDays(14);
         originalConvictionDate = clonedConvictionDateOnApplicationReceivedDate ? applicationReceivedDate : hearingDate.minusYears(1);
-        if (valuesFromAnEarlierApplicationHearing) {
-            originalConvictionDate = applicationReceivedDate.plusDays(7);
-        }
 
         if (applicationOffenceSharesCaseOffenceId) {
             applications.get(0).getCourtApplicationCases().get(0).getOffences().get(0).setId(caseOffence().getId());

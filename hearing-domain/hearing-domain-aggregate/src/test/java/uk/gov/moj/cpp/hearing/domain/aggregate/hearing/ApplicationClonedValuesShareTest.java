@@ -152,7 +152,7 @@ class ApplicationClonedValuesShareTest {
 
         @Test
         void pleaFromAnotherHearingDatedOnTheApplicationReceivedDateIsTreatedAsClonedAndCleared() {
-            // same-day boundary from another hearing is cloned (the rule is "on or before")
+            // from another hearing, so cloned whatever its date
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedPleaDate(SAME_DAY_AS_APPLICATION)
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
 
@@ -166,7 +166,7 @@ class ApplicationClonedValuesShareTest {
         @Test
         void valuesClonedOnTheApplicationReceivedDateAreCleared() {
             // the case was concluded on the day the application was received: plea, verdict and conviction date
-            // all carry the received date, and are still cloned (the rule is "on or before")
+            // all carry the received date, and are still cloned: they came from another hearing
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedPleaDate(SAME_DAY_AS_APPLICATION)
                     .withClonedConvictionDateOnApplicationReceivedDate()
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
@@ -178,8 +178,8 @@ class ApplicationClonedValuesShareTest {
 
         @Test
         void convictionDateEnteredAtAHearingSittingOnTheApplicationReceivedDateIsKept() {
-            // a conviction date has no originating hearing: one entered at this hearing on the received date
-            // differs from the cloned conviction date, so it is not inherited and survives the grant
+            // a conviction date has no originating hearing: one set at this hearing is recorded as entered,
+            // so it survives the grant
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withHearingOnApplicationReceivedDate()
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             fixture.enterConvictionDate(0, 0, fixture.hearingDate());
@@ -193,16 +193,21 @@ class ApplicationClonedValuesShareTest {
         }
 
         @Test
-        void valuesEnteredAtAnEarlierHearingOfTheApplicationAreKept() {
-            // another hearing's plea and verdict dated after the application was received were entered on the
-            // application (adjourned and relisted), not cloned from the case: only the date tells them apart
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withValuesFromAnEarlierApplicationHearing()
+        void guiltyPleaEnteredWhenCaseApplicationAndHearingAreOnTheSameDayKeepsItsConvictionDate() {
+            // case concluded, application received and heard on the same day: the guilty plea sets a conviction date
+            // equal to the cloned one, but it was set at this hearing, so it is kept with the plea
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedPleaDate(SAME_DAY_AS_APPLICATION)
+                    .withClonedConvictionDateOnApplicationReceivedDate().withHearingOnApplicationReceivedDate()
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.enterPlea(0, 0, GUILTY);
 
-            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
+            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
 
-            assertClonedValuesPresent(fixture, fixture.sharedApplicationOffence(resultsShared(events), 0, 0));
-            assertThat(clonedValuesAdjusted(events), is(empty()));
+            final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
+            assertThat(offence.getPlea().getPleaValue(), is(GUILTY));
+            assertThat(offence.getPlea().getOriginatingHearingId(), is(fixture.hearingId()));
+            assertThat(offence.getVerdict(), is(nullValue()));
+            assertThat(offence.getConvictionDate(), is(fixture.hearingDate()));
         }
 
         @Test

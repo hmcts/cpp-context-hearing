@@ -9,7 +9,7 @@ import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.applicationTypeCode;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isCloned;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isInheritedConvictionDate;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isReopenApplication;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isStatDecApplication;
 import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.CONVICTION_DATE;
 import static uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence.PLEA;
@@ -71,11 +71,12 @@ class ApplicationClonedValuesAdjuster {
     }
 
     /**
-     * Records the values a STAT DEC application's offences arrive with, as cloned and as entered. An offence
-     * already recorded keeps its values.
+     * Records the values a STAT DEC or REOPEN application's offences arrive with, as cloned and as entered. An offence
+     * already recorded keeps its values. Only STAT DEC values are cleared or restored at share; for REOPEN the record
+     * tells a cloned conviction date from one set at this hearing.
      */
     static void recordArrival(final ApplicationOffenceValueHistory history, final CourtApplication courtApplication) {
-        if (isStatDecApplication(courtApplication)) {
+        if (isStatDecApplication(courtApplication) || isReopenApplication(courtApplication)) {
             applicationOffences(courtApplication)
                     .forEach(offence -> history.recordArrival(courtApplication.getId(), offence.getId(), ApplicationOffenceValues.of(offence)));
         }
@@ -178,24 +179,21 @@ class ApplicationClonedValuesAdjuster {
     }
 
     /**
-     * Granted: the entered values without the cloned plea and verdict, and without an inherited conviction date
-     * (see {@link uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues#isInheritedConvictionDate}).
-     * Not granted: the cloned values. An application first seen at this share has no history yet: it arrived with
-     * its current values.
+     * Granted: the entered values without the cloned plea and verdict (from another hearing), and without a conviction
+     * date not added or removed at this hearing. Not granted: the cloned values. An application first seen at this
+     * share has no history yet: it arrived with its current values.
      */
     private ApplicationOffenceValues target(final UUID hearingId, final CourtApplication courtApplication, final UUID offenceId,
                                             final ApplicationOffenceValues current, final ApplicationResult decidingResult) {
         final ApplicationOffenceValueHistory history = momento.getApplicationOffenceValueHistory();
-        final ApplicationOffenceValues cloned = history.cloned(courtApplication.getId(), offenceId).orElse(current);
         if (!decidingResult.isGranted()) {
-            return cloned;
+            return history.cloned(courtApplication.getId(), offenceId).orElse(current);
         }
         final ApplicationOffenceValues entered = history.entered(courtApplication.getId(), offenceId).orElse(current);
         return new ApplicationOffenceValues(
-                isCloned(entered.getPlea(), hearingId, courtApplication) ? null : entered.getPlea(),
-                isCloned(entered.getVerdict(), hearingId, courtApplication) ? null : entered.getVerdict(),
-                isInheritedConvictionDate(entered.getConvictionDate(), cloned.getConvictionDate(), courtApplication)
-                        ? null : entered.getConvictionDate());
+                isCloned(entered.getPlea(), hearingId) ? null : entered.getPlea(),
+                isCloned(entered.getVerdict(), hearingId) ? null : entered.getVerdict(),
+                history.isConvictionDateEntered(courtApplication.getId(), offenceId) ? entered.getConvictionDate() : null);
     }
 
     private static List<String> fieldsChanged(final ApplicationOffenceValues current, final ApplicationOffenceValues target) {

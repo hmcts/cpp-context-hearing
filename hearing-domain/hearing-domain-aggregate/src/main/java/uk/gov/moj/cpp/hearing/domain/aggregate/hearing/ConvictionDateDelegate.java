@@ -44,7 +44,7 @@ public class ConvictionDateDelegate implements Serializable {
 
     private void recordEnteredConvictionDate(final UUID offenceId, final LocalDate convictionDate) {
         if (offenceId != null) {
-            this.momento.getApplicationOffenceValueHistory().recordEntered(offenceId, values -> values.withConvictionDate(convictionDate));
+            this.momento.getApplicationOffenceValueHistory().recordEnteredConvictionDate(offenceId, convictionDate);
         }
     }
 
