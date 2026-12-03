@@ -6,9 +6,11 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.DISM;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.G;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.GUILTY;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.NOT_GUILTY;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.REOPEN;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.RFSD;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.STAT_DEC;
@@ -37,8 +39,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * On REOPEN application offences, the conviction date follows a plea or verdict entered
  * at the hearing over the values cloned from the case, and the application result never changes them. The
- * rule is REOPEN only, not STAT DEC. Each case runs for an individual and a company subject. Not covered:
- * a new plea only, as that rule is not yet decided.
+ * rule is REOPEN only, not STAT DEC. Each case runs for an individual and a company subject. A new plea only
+ * clears the cloned verdict and conviction date at share, whatever the result.
  */
 class InheritedConvictionDateTest {
 
@@ -128,6 +130,125 @@ class InheritedConvictionDateTest {
 
         assertUnchangedClonedValues(fixture, resultsShared(events), 0, 0);
         assertThat(clonedValuesAdjusted(events), is(empty()));
+    }
+
+    @ParameterizedTest(name = "reopen resulted {0}, new not guilty plea only clears the cloned verdict and conviction date - {2}")
+    @MethodSource("reopenApplicationResultsAndSubjects")
+    void newNotGuiltyPleaOnlyClearsTheClonedVerdictAndConvictionDate(final String shortCode, final UUID resultDefinitionId, final SubjectType subject) {
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 2).initiate();
+        fixture.enterPlea(0, 0, NOT_GUILTY);
+
+        final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, resultDefinitionId)));
+
+        final ResultsSharedV3 shared = resultsShared(events);
+        final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
+        assertThat(offence.getPlea().getPleaValue(), is(NOT_GUILTY));
+        assertThat(offence.getPlea().getOriginatingHearingId(), is(fixture.hearingId()));
+        assertThat(offence.getVerdict(), is(nullValue()));
+        assertThat(offence.getConvictionDate(), is(nullValue()));
+        assertUnchangedClonedValues(fixture, shared, 0, 1);
+        assertThat(clonedValuesAdjusted(events), hasSize(1));
+        assertThat(clonedValuesAdjusted(events).get(0).get("adjustment").asText(), is("CLEARED"));
+    }
+
+    @ParameterizedTest(name = "new guilty plea only clears the cloned verdict and keeps the conviction date it set - {0}")
+    @EnumSource(SubjectType.class)
+    void newGuiltyPleaOnlyClearsTheClonedVerdictAndKeepsTheConvictionDateItSet(final SubjectType subject) {
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
+        fixture.enterPlea(0, 0, GUILTY);
+
+        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, RFSD))));
+
+        final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
+        assertThat(offence.getPlea().getOriginatingHearingId(), is(fixture.hearingId()));
+        assertThat(offence.getVerdict(), is(nullValue()));
+        assertThat(offence.getConvictionDate(), is(fixture.hearingDate()));
+    }
+
+    @ParameterizedTest(name = "new plea and verdict keep the verdict and the hearing-date conviction date - {0}")
+    @EnumSource(SubjectType.class)
+    void newPleaAndVerdictKeepTheVerdictAndTheHearingDateConvictionDate(final SubjectType subject) {
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
+        fixture.enterPlea(0, 0, NOT_GUILTY);
+        fixture.enterVerdict(0, 0, GUILTY);
+
+        final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, RFSD)));
+
+        final Offence offence = fixture.sharedApplicationOffence(resultsShared(events), 0, 0);
+        assertThat(offence.getVerdict().getOriginatingHearingId(), is(fixture.hearingId()));
+        assertThat(offence.getConvictionDate(), is(fixture.hearingDate()));
+        assertThat(clonedValuesAdjusted(events), is(empty()));
+    }
+
+    @Test
+    void newPleaOnlyIsClearedOnASentenceOnlyShare() {
+        // no application-level result: a result on one of the application's offences is enough
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1).initiate();
+        fixture.enterPlea(0, 0, NOT_GUILTY);
+
+        final List<Object> events = fixture.share(singletonList(fixture.applicationOffenceResult(0, 0)));
+
+        final Offence offence = fixture.sharedApplicationOffence(resultsShared(events), 0, 0);
+        assertThat(offence.getPlea().getPleaValue(), is(NOT_GUILTY));
+        assertThat(offence.getVerdict(), is(nullValue()));
+        assertThat(offence.getConvictionDate(), is(nullValue()));
+        assertThat(clonedValuesAdjusted(events), hasSize(1));
+    }
+
+    @Test
+    void newPleaOnlyIsClearedOnALaterDayWhoseShareHasNoApplicationResult() {
+        // the application was resulted on day one; day two shares only a case offence result
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1)
+                .withHearingDays(2).initiate();
+        fixture.share(0, singletonList(fixture.applicationResult(0, RFSD)));
+        fixture.enterPlea(0, 0, NOT_GUILTY);
+
+        final List<Object> events = fixture.share(1, singletonList(fixture.caseOffenceResult()));
+
+        final Offence offence = fixture.sharedApplicationOffence(resultsShared(events), 0, 0);
+        assertThat(offence.getPlea().getPleaValue(), is(NOT_GUILTY));
+        assertThat(offence.getVerdict(), is(nullValue()));
+        assertThat(offence.getConvictionDate(), is(nullValue()));
+        assertThat(clonedValuesAdjusted(events), hasSize(1));
+        assertThat(clonedValuesAdjusted(events).get(0).get("resultDefinitionId").asText(), is(RFSD.toString()));
+    }
+
+    @Test
+    void hearingExtendedWithTheClonedValuesAfterTheShareReappliesTheNewPleaOnlyClear() {
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1).initiate();
+        fixture.enterPlea(0, 0, NOT_GUILTY);
+        fixture.share(singletonList(fixture.applicationResult(0, RFSD)));
+
+        final List<Object> events = fixture.extendWithApplication(0);
+
+        assertThat(clonedValuesAdjusted(events), hasSize(1));
+        assertThat(clonedValuesAdjusted(events).get(0).get("adjustment").asText(), is("CLEARED"));
+        for (final ClonedValuesFixture aggregate : List.of(fixture, fixture.replayed())) {
+            final Offence offence = aggregate.aggregateApplicationOffence(0, 0);
+            assertThat(offence.getPlea().getPleaValue(), is(NOT_GUILTY));
+            assertThat(offence.getPlea().getOriginatingHearingId(), is(fixture.hearingId()));
+            assertThat(offence.getVerdict(), is(nullValue()));
+            assertThat(offence.getConvictionDate(), is(nullValue()));
+        }
+    }
+
+    @Test
+    void hearingExtendedWithNoNewPleaChangesNothing() {
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1).initiate();
+        fixture.share(singletonList(fixture.applicationResult(0, RFSD)));
+
+        assertThat(clonedValuesAdjusted(fixture.extendWithApplication(0)), is(empty()));
+    }
+
+    @Test
+    void newPleaOnlyOnAStatDecIsNotClearedByTheReopenRule() {
+        // STAT DEC follows its own grant rule: a refusal restores the cloned values
+        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+        fixture.enterPlea(0, 0, NOT_GUILTY);
+
+        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, RFSD))));
+
+        assertUnchangedClonedValues(fixture, shared, 0, 0);
     }
 
     @Test

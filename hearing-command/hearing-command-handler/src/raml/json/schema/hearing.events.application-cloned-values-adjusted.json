@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
   "id": "http://justice.gov.uk/json/schemas/hearing/hearing.events.application-cloned-values-adjusted.json",
-  "description": "Sharing a STAT DEC application's result cleared (granted) or restored (not granted) the plea, verdict and conviction date cloned onto its offences from an earlier hearing.",
+  "description": "A share changed the plea, verdict and conviction date cloned onto an application's offences from an earlier hearing: STAT DEC cleared (granted) or restored (not granted); REOPEN cleared the cloned verdict and conviction date of an offence given a new plea but no verdict.",
   "type": "object",
   "properties": {
     "hearingId": {
@@ -20,12 +20,12 @@
       "type": "string"
     },
     "adjustment": {
-      "description": "What the system did to the cloned values: CLEARED on a grant, RESTORED when not granted.",
+      "description": "What the system did to the cloned values: STAT DEC, CLEARED on a grant and RESTORED when not granted; REOPEN, CLEARED when an offence is given a new plea but no verdict.",
       "type": "string",
       "enum": ["CLEARED", "RESTORED"]
     },
     "resultDefinitionId": {
-      "description": "The application result that caused the adjustment (G, STDEC, RFSD, DISM or WDRN).",
+      "description": "The result that caused the adjustment: for STAT DEC the deciding application result (G, STDEC, RFSD, DISM or WDRN); for REOPEN the latest result shared on the application or its offences.",
       "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
     },
     "offences": {
