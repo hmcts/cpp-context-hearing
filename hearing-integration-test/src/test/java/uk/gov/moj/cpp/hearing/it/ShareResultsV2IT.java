@@ -71,6 +71,7 @@ import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.HearingDay;
 import uk.gov.justice.core.courts.HearingType;
 import uk.gov.justice.core.courts.JurisdictionType;
+import uk.gov.justice.core.courts.Marker;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Prompt;
 import uk.gov.justice.core.courts.ProsecutionCase;
@@ -219,6 +220,10 @@ public class ShareResultsV2IT extends AbstractIT {
         assertThat(lastValidationRequest.getList("resultLines.resultLineId"), hasItem(expectedResultLineId.toString()));
         assertThat(lastValidationRequest.getList("offences"), is(not(empty())));
         assertThat(lastValidationRequest.getList("defendants"), is(not(empty())));
+        final ProsecutionCase firstCase = hearing.getProsecutionCases().get(0);
+        final String firstCaseOffenceId = firstCase.getDefendants().get(0).getOffences().get(0).getId().toString();
+        assertThat(lastValidationRequest.getList("offences.find { it.offenceId == '" + firstCaseOffenceId + "' }.caseMarkers"),
+                is(firstCase.getCaseMarkers().stream().map(Marker::getMarkerTypeCode).collect(Collectors.toList())));
 
         assertHearingResultsAreShared(hearing);
     }

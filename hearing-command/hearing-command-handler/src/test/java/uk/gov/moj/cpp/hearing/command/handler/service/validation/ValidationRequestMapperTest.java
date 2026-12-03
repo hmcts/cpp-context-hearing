@@ -3,6 +3,7 @@ package uk.gov.moj.cpp.hearing.command.handler.service.validation;
 import static java.util.Collections.emptyList;
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
@@ -21,6 +22,7 @@ import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.DefendantCase;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.JurisdictionType;
+import uk.gov.justice.core.courts.Marker;
 import uk.gov.justice.core.courts.MasterDefendant;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Person;
@@ -1002,6 +1004,317 @@ class ValidationRequestMapperTest {
     }
 
     @Test
+    void shouldMapCaseMarkerTypeCodesFromProsecutionCase() {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase("CASE-URN",
+                        List.of(buildMarker("DV"), buildMarker("VUL")), randomUUID())))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(1));
+        assertThat(request.getOffences().get(0).getCaseMarkers(), contains("DV", "VUL"));
+    }
+
+    @Test
+    void shouldApplyCaseMarkersToEveryOffenceOfEveryDefendantOnTheCase() {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(ProsecutionCase.prosecutionCase()
+                        .withCaseMarkers(List.of(buildMarker("DV")))
+                        .withDefendants(List.of(
+                                Defendant.defendant()
+                                        .withId(randomUUID())
+                                        .withOffences(List.of(
+                                                Offence.offence().withId(randomUUID()).build(),
+                                                Offence.offence().withId(randomUUID()).build()))
+                                        .build(),
+                                Defendant.defendant()
+                                        .withId(randomUUID())
+                                        .withOffences(List.of(Offence.offence().withId(randomUUID()).build()))
+                                        .build()))
+                        .build()))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(3));
+        request.getOffences().forEach(offence -> assertThat(offence.getCaseMarkers(), contains("DV")));
+    }
+
+    @Test
+    void shouldMapEmptyCaseMarkersWhenProsecutionCaseMarkersAreNull() {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase("CASE-URN", null, randomUUID())))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences().get(0).getCaseMarkers(), is(empty()));
+    }
+
+    @Test
+    void shouldMapEmptyCaseMarkersWhenProsecutionCaseMarkersAreEmpty() {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase("CASE-URN", emptyList(), randomUUID())))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences().get(0).getCaseMarkers(), is(empty()));
+    }
+
+    @Test
+    void shouldSkipNullMarkersAndBlankMarkerTypeCodesAndDeduplicate() {
+        final List<Marker> markers = new ArrayList<>();
+        markers.add(buildMarker("DV"));
+        markers.add(null);
+        markers.add(buildMarker(null));
+        markers.add(buildMarker("  "));
+        markers.add(buildMarker("DV"));
+        markers.add(buildMarker("VUL"));
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase("CASE-URN", markers, randomUUID())))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences().get(0).getCaseMarkers(), contains("DV", "VUL"));
+    }
+
+    @Test
+    void shouldNotLeakCaseMarkersBetweenProsecutionCases() {
+        final UUID markedOffenceId = randomUUID();
+        final UUID unmarkedOffenceId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(
+                        buildProsecutionCase("MARKED-URN", List.of(buildMarker("DV")), markedOffenceId),
+                        buildProsecutionCase("UNMARKED-URN", null, unmarkedOffenceId)))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(2));
+        assertThat(request.getOffences().get(0).getOffenceId(), is(markedOffenceId.toString()));
+        assertThat(request.getOffences().get(0).getCaseMarkers(), contains("DV"));
+        assertThat(request.getOffences().get(1).getOffenceId(), is(unmarkedOffenceId.toString()));
+        assertThat(request.getOffences().get(1).getCaseMarkers(), is(empty()));
+    }
+
+    @Test
+    void shouldMapCaseMarkersForCourtApplicationOffenceFromProsecutionCaseWithSameUrn() {
+        final UUID applicationOffenceId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase("CASE-URN", List.of(buildMarker("DV")), randomUUID())))
+                .withCourtApplications(List.of(buildCourtApplication(randomUUID(), randomUUID(), applicationOffenceId, "CASE-URN")))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(2));
+        assertThat(request.getOffences().get(1).getOffenceId(), is(applicationOffenceId.toString()));
+        assertThat(request.getOffences().get(1).getCaseMarkers(), contains("DV"));
+    }
+
+    @Test
+    void shouldMapEmptyCaseMarkersForCourtApplicationOffenceWhenCaseIsNotInHearing() {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase("OTHER-URN", List.of(buildMarker("DV")), randomUUID())))
+                .withCourtApplications(List.of(buildCourtApplication(randomUUID(), randomUUID(), randomUUID(), "APPLICATION-URN")))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(2));
+        assertThat(request.getOffences().get(1).getCaseUrn(), is("APPLICATION-URN"));
+        assertThat(request.getOffences().get(1).getCaseMarkers(), is(empty()));
+    }
+
+    @Test
+    void shouldNotMatchCaseMarkersForCourtApplicationOffenceWhenCaseUrnIsNull() {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase(null, List.of(buildMarker("DV")), randomUUID())))
+                .withCourtApplications(List.of(buildCourtApplication(randomUUID(), randomUUID(), randomUUID(), null)))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(2));
+        assertThat(request.getOffences().get(0).getCaseMarkers(), contains("DV"));
+        assertThat(request.getOffences().get(1).getCaseMarkers(), is(empty()));
+    }
+
+    @Test
+    void shouldMapEmptyCaseMarkersForCourtApplicationOffenceWhenNoProsecutionCases() {
+        final Hearing hearing = Hearing.hearing()
+                .withCourtApplications(List.of(buildCourtApplication(randomUUID(), randomUUID(), randomUUID(), "CASE-URN")))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences().get(0).getCaseMarkers(), is(empty()));
+    }
+
+    @Test
+    void shouldMapCaseMarkersForCourtApplicationOffenceByCaseIdWhenProsecutionCaseHasNoUrn() {
+        final UUID prosecutionCaseId = randomUUID();
+        final UUID applicationOffenceId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase(prosecutionCaseId, null, List.of(buildMarker("DV")), randomUUID())))
+                .withCourtApplications(List.of(buildCourtApplication(prosecutionCaseId, "PROSECUTOR-REF", applicationOffenceId)))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(2));
+        assertThat(request.getOffences().get(1).getOffenceId(), is(applicationOffenceId.toString()));
+        assertThat(request.getOffences().get(1).getCaseMarkers(), contains("DV"));
+    }
+
+    @Test
+    void shouldPreferCaseIdOverCaseUrnWhenMatchingCourtApplicationOffenceToProsecutionCase() {
+        final UUID dvCaseId = randomUUID();
+        final UUID applicationOffenceId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(
+                        buildProsecutionCase(dvCaseId, "DV-URN", List.of(buildMarker("DV")), randomUUID()),
+                        buildProsecutionCase(randomUUID(), "OTHER-URN", List.of(buildMarker("VUL")), randomUUID())))
+                .withCourtApplications(List.of(buildCourtApplication(dvCaseId, "OTHER-URN", applicationOffenceId)))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(3));
+        assertThat(request.getOffences().get(2).getOffenceId(), is(applicationOffenceId.toString()));
+        assertThat(request.getOffences().get(2).getCaseMarkers(), contains("DV"));
+    }
+
+    @Test
+    void shouldFallBackToCaseUrnWhenCourtApplicationCaseIdIsNull() {
+        final UUID applicationOffenceId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase(randomUUID(), "CASE-URN", List.of(buildMarker("DV")), randomUUID())))
+                .withCourtApplications(List.of(buildCourtApplication(null, "CASE-URN", applicationOffenceId)))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences().get(1).getOffenceId(), is(applicationOffenceId.toString()));
+        assertThat(request.getOffences().get(1).getCaseMarkers(), contains("DV"));
+    }
+
+    @Test
+    void shouldMapEmptyCaseMarkersForCourtApplicationOffenceWhenMatchedCaseHasNoMarkers() {
+        final UUID prosecutionCaseId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase(prosecutionCaseId, "CASE-URN", null, randomUUID())))
+                .withCourtApplications(List.of(buildCourtApplication(prosecutionCaseId, "CASE-URN", randomUUID())))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences().get(1).getCaseMarkers(), is(empty()));
+    }
+
+    @Test
+    void shouldMapCaseMarkersForCourtOrderOffenceOfCourtApplication() {
+        final UUID prosecutionCaseId = randomUUID();
+        final UUID courtOrderOffenceId = randomUUID();
+
+        final CourtApplication courtApplication = CourtApplication.courtApplication()
+                .withValuesFrom(buildCourtApplication(prosecutionCaseId, "CASE-URN", randomUUID()))
+                .withCourtOrder(CourtOrder.courtOrder()
+                        .withCourtOrderOffences(List.of(CourtOrderOffence.courtOrderOffence()
+                                .withOffence(Offence.offence().withId(courtOrderOffenceId).build())
+                                .build()))
+                        .build())
+                .build();
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase(prosecutionCaseId, "CASE-URN", List.of(buildMarker("DV")), randomUUID())))
+                .withCourtApplications(List.of(courtApplication))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(3));
+        assertThat(request.getOffences().get(2).getOffenceId(), is(courtOrderOffenceId.toString()));
+        assertThat(request.getOffences().get(2).getCaseMarkers(), contains("DV"));
+    }
+
+    @Test
+    void shouldKeepProsecutionCaseMarkersWhenOffenceAlsoAppearsOnCourtApplication() {
+        final UUID sharedOffenceId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase(randomUUID(), "CASE-URN", List.of(buildMarker("DV")), sharedOffenceId)))
+                .withCourtApplications(List.of(buildCourtApplication(randomUUID(), "UNKNOWN-URN", sharedOffenceId)))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getOffences(), hasSize(1));
+        assertThat(request.getOffences().get(0).getCaseUrn(), is("CASE-URN"));
+        assertThat(request.getOffences().get(0).getCaseMarkers(), contains("DV"));
+    }
+
+    @Test
+    void shouldGiveEachOffenceItsOwnCaseMarkersList() {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(ProsecutionCase.prosecutionCase()
+                        .withCaseMarkers(List.of(buildMarker("DV")))
+                        .withDefendants(List.of(Defendant.defendant()
+                                .withId(randomUUID())
+                                .withOffences(List.of(
+                                        Offence.offence().withId(randomUUID()).build(),
+                                        Offence.offence().withId(randomUUID()).build()))
+                                .build()))
+                        .build()))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        request.getOffences().get(0).getCaseMarkers().add("VUL");
+
+        assertThat(request.getOffences().get(1).getCaseMarkers(), contains("DV"));
+    }
+
+    @Test
+    void shouldSerialiseCaseMarkersInJson() throws Exception {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(buildProsecutionCase("CASE-URN", List.of(buildMarker("DV")), randomUUID())))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(objectMapper.writeValueAsString(request), containsString("\"caseMarkers\":[\"DV\"]"));
+    }
+
+    @Test
     void shouldMapBailStatusCodeFromOffence() {
         final DraftValidationRequest request = mapper.toValidationRequest(
                 buildCommand(randomUUID(), LocalDate.now(), emptyList()),
@@ -1043,6 +1356,54 @@ class ValidationRequestMapperTest {
                                 .withOffences(List.of(offence))
                                 .build()))
                         .build()))
+                .build();
+    }
+
+    private ProsecutionCase buildProsecutionCase(final String caseUrn, final List<Marker> caseMarkers,
+                                                 final UUID offenceId) {
+        return ProsecutionCase.prosecutionCase()
+                .withProsecutionCaseIdentifier(ProsecutionCaseIdentifier.prosecutionCaseIdentifier()
+                        .withCaseURN(caseUrn)
+                        .build())
+                .withCaseMarkers(caseMarkers)
+                .withDefendants(List.of(Defendant.defendant()
+                        .withId(randomUUID())
+                        .withOffences(List.of(Offence.offence().withId(offenceId).build()))
+                        .build()))
+                .build();
+    }
+
+    private ProsecutionCase buildProsecutionCase(final UUID prosecutionCaseId, final String caseUrn,
+                                                 final List<Marker> caseMarkers, final UUID offenceId) {
+        return ProsecutionCase.prosecutionCase()
+                .withValuesFrom(buildProsecutionCase(caseUrn, caseMarkers, offenceId))
+                .withId(prosecutionCaseId)
+                .build();
+    }
+
+    private CourtApplication buildCourtApplication(final UUID caseId, final String caseReference, final UUID offenceId) {
+        return CourtApplication.courtApplication()
+                .withValuesFrom(buildCourtApplication(randomUUID(), randomUUID(), offenceId, caseReference))
+                .withSubject(CourtApplicationParty.courtApplicationParty()
+                        .withId(randomUUID())
+                        .withMasterDefendant(MasterDefendant.masterDefendant()
+                                .withMasterDefendantId(randomUUID())
+                                .withDefendantCase(List.of(DefendantCase.defendantCase()
+                                        .withDefendantId(randomUUID())
+                                        .withCaseId(caseId)
+                                        .withCaseReference(caseReference)
+                                        .build()))
+                                .build())
+                        .build())
+                .build();
+    }
+
+    private Marker buildMarker(final String markerTypeCode) {
+        return Marker.marker()
+                .withId(randomUUID())
+                .withMarkerTypeid(randomUUID())
+                .withMarkerTypeCode(markerTypeCode)
+                .withMarkerTypeDescription("description")
                 .build();
     }
 
