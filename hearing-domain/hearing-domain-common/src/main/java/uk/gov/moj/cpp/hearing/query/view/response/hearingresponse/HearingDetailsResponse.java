@@ -27,6 +27,9 @@ public class HearingDetailsResponse {
 
     private UUID relatedApplicationId;
 
+    // Per-day custodial establishments of a multi-day hearing; absent when the hearing has none.
+    private List<HearingDayCustodialEstablishmentDetails> hearingDayCustodialEstablishments;
+
     //courtApplicationId
     private final Map<UUID, CourtApplicationAdditionalFields> courtApplicationAdditionalFields = new HashMap<>();
 
@@ -90,6 +93,14 @@ public class HearingDetailsResponse {
 
     public void setRelatedApplicationId(final UUID relatedApplicationId) {
         this.relatedApplicationId = relatedApplicationId;
+    }
+
+    public List<HearingDayCustodialEstablishmentDetails> getHearingDayCustodialEstablishments() {
+        return hearingDayCustodialEstablishments;
+    }
+
+    public void setHearingDayCustodialEstablishments(final List<HearingDayCustodialEstablishmentDetails> hearingDayCustodialEstablishments) {
+        this.hearingDayCustodialEstablishments = hearingDayCustodialEstablishments;
     }
 
     public Map<UUID, CourtApplicationAdditionalFields> getCourtApplicationAdditionalFields() {

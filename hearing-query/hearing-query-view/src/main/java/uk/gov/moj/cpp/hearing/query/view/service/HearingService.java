@@ -58,6 +58,7 @@ import uk.gov.moj.cpp.hearing.persist.entity.application.ApplicationDraftResult;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.CourtCentre;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.DraftResult;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
+import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingDayCustodialEstablishment;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplication;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingDay;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingEvent;
@@ -82,6 +83,7 @@ import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.ApplicationTar
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.CourtApplicationAdditionalFields;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.DraftResultResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.GetShareResultsV2Response;
+import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDayCustodialEstablishmentDetails;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDetailsResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.NowListResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.NowResponse;
@@ -95,6 +97,7 @@ import uk.gov.moj.cpp.hearing.query.view.service.userdata.UserDataService;
 import uk.gov.moj.cpp.hearing.repository.DocumentRepository;
 import uk.gov.moj.cpp.hearing.repository.DraftResultRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingApplicationRepository;
+import uk.gov.moj.cpp.hearing.repository.HearingDayCustodialEstablishmentRepository;
 import uk.gov.moj.cpp.hearing.dto.HearingCaseForDayRow;
 import uk.gov.moj.cpp.hearing.repository.HearingEventDefinitionRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingEventPojo;
@@ -128,6 +131,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import javax.inject.Inject;
 import javax.json.JsonArrayBuilder;
@@ -195,6 +199,8 @@ public class HearingService {
     private UserDataService userDataService;
     @Inject
     private HearingApplicationRepository hearingApplicationRepository;
+    @Inject
+    private HearingDayCustodialEstablishmentRepository hearingDayCustodialEstablishmentRepository;
 
     @Inject
     @ServiceComponent(QUERY_API)
@@ -774,7 +780,40 @@ public class HearingService {
             }
         }
 
+        setHearingDayCustodialEstablishments(hearingId, hearingDetailsResponse);
         return hearingDetailsResponse;
+    }
+
+    /**
+     * The per-day custodial establishments recorded for a multi-day hearing, ordered by date then
+     * person. Only the people the response itself holds are kept: the defendants of its prosecution
+     * cases and the subjects of its applications. So a case or application removed from the response
+     * (for example by the DDJ/Recorder access filter, or the group-proceedings filter) does not leak
+     * through this list. Left absent when there are none, so the response is unchanged for other
+     * hearings.
+     */
+    private void setHearingDayCustodialEstablishments(final UUID hearingId, final HearingDetailsResponse hearingDetailsResponse) {
+        final List<HearingDayCustodialEstablishment> rows = hearingDayCustodialEstablishmentRepository.findByHearingId(hearingId);
+        if (rows.isEmpty()) {
+            return;
+        }
+        final uk.gov.justice.core.courts.Hearing hearing = hearingDetailsResponse.getHearing();
+        final Set<UUID> personIds = Stream.concat(
+                        ofNullable(hearing.getProsecutionCases()).stream().flatMap(Collection::stream)
+                                .flatMap(prosecutionCase -> prosecutionCase.getDefendants().stream())
+                                .map(uk.gov.justice.core.courts.Defendant::getId),
+                        ofNullable(hearing.getCourtApplications()).stream().flatMap(Collection::stream)
+                                .map(courtApplication -> courtApplication.getSubject().getId()))
+                .collect(toSet());
+        final List<HearingDayCustodialEstablishmentDetails> establishments = rows.stream()
+                .filter(row -> personIds.contains(row.getId().getPersonId()))
+                .map(row -> new HearingDayCustodialEstablishmentDetails(row.getId().getPersonId(), row.getId().getHearingDate(), row.getEstablishment()))
+                .sorted(Comparator.comparing(HearingDayCustodialEstablishmentDetails::getHearingDate)
+                        .thenComparing(HearingDayCustodialEstablishmentDetails::getPersonId))
+                .toList();
+        if (!establishments.isEmpty()) {
+            hearingDetailsResponse.setHearingDayCustodialEstablishments(establishments);
+        }
     }
 
     private Optional<ApplicationStatus> getApplicationStatus(final List<ApplicationWithStatus> applicationWithStatuses, final String applicationId) {
