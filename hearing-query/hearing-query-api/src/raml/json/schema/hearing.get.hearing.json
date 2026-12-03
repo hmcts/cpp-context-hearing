@@ -9,6 +9,32 @@
     },
     "relatedApplicationId": {
       "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "hearingDayCustodialEstablishments": {
+      "description": "Per-day custodial establishments of a multi-day hearing: one item per person (case defendant id or application subject id) per hearing date. Absent when there are none.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+          },
+          "hearingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "establishment": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "personId",
+          "hearingDate",
+          "establishment"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [

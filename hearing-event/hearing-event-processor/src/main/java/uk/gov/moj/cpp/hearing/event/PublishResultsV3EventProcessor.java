@@ -25,7 +25,10 @@ import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtCentre;
 import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.Hearing;
+import uk.gov.justice.core.courts.HearingDay;
+import uk.gov.justice.core.courts.JudicialResult;
 import uk.gov.justice.core.courts.JudicialResultCategory;
+import uk.gov.justice.core.courts.JudicialResultPrompt;
 import uk.gov.justice.core.courts.Level;
 import uk.gov.justice.core.courts.LjaDetails;
 import uk.gov.justice.core.courts.Offence;
@@ -42,6 +45,8 @@ import uk.gov.justice.services.core.annotation.ServiceComponent;
 import uk.gov.justice.services.core.enveloper.Enveloper;
 import uk.gov.justice.services.core.sender.Sender;
 import uk.gov.justice.services.messaging.JsonEnvelope;
+import uk.gov.moj.cpp.hearing.command.HearingDayEstablishment;
+import uk.gov.moj.cpp.hearing.command.RecordHearingDayCustodialEstablishmentCommand;
 import uk.gov.moj.cpp.hearing.common.ReferenceDataLoader;
 import uk.gov.moj.cpp.hearing.domain.OffenceResult;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV3;
@@ -63,6 +68,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import javax.inject.Inject;
@@ -70,6 +76,7 @@ import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -112,6 +119,12 @@ public class PublishResultsV3EventProcessor {
     private ObjectToJsonObjectConverter objectToJsonObjectConverter;
 
     private static final String FIELD_HEARING_ID ="hearingId";
+    private static final String PRISON_PROMPT_REFERENCE = "prisonOrganisationName";
+    // As Progression's CustodialEstablishmentUpdateHelper: a case defendant's establishment is a prison or a hospital
+    // prompt (exact reference); an application subject's is the prison prompt (reference in any case). Arrays.asList,
+    // not List.of, because a prompt's reference is optional and List.of(..).contains(null) throws.
+    private static final Predicate<String> CASE_CUSTODIAL_ESTABLISHMENT_PROMPT = Arrays.asList(PRISON_PROMPT_REFERENCE, "hospitalOrganisationName")::contains;
+    private static final Predicate<String> APPLICATION_CUSTODIAL_ESTABLISHMENT_PROMPT = PRISON_PROMPT_REFERENCE::equalsIgnoreCase;
 
 
     @Handles("hearing.events.results-shared-v3")
@@ -168,6 +181,16 @@ public class PublishResultsV3EventProcessor {
         LOGGER.info("requested target size {}, saved target size {}", resultsShared.getTargets().size(), resultsShared.getSavedTargets().size());
         LOGGER.info("combined target size {}", resultsShared.getTargets().size());
         publishResultsDelegate.shareResults(event, sender, resultsShared, resultTreeNodes);
+
+        // shareResults has filled the hearing's judicial results, as public.events.hearing.hearing-resulted carries them.
+        final List<HearingDay> hearingDays = hearing.getHearingDays();
+        if (nonNull(hearingDays) && hearingDays.size() > 1) {
+            final List<HearingDayEstablishment> establishments = getHearingDayEstablishments(hearing);
+            if (isNotEmpty(establishments)) {
+                sendCommandToRecordHearingDayCustodialEstablishment(event,
+                        new RecordHearingDayCustodialEstablishmentCommand(hearing.getId(), resultsShared.getHearingDay(), establishments));
+            }
+        }
 
         updateResultLineStatusDelegate.updateDaysResultLineStatus(sender, event, resultsShared);
 
@@ -429,6 +452,64 @@ public class PublishResultsV3EventProcessor {
             treeNodes.add(resultDefinitionNode);
         }
         return treeNodes;
+    }
+
+    /**
+     * The custodial establishments (prison or hospital prompt values) on results shared for the first
+     * time, read as Progression's CustodialEstablishmentUpdateHelper reads them. A case defendant's come
+     * from their offence results (prison or hospital). A non-standalone application's subject's come
+     * from its linked-case offence results, or its court-order offence results (prison only).
+     */
+    private List<HearingDayEstablishment> getHearingDayEstablishments(final Hearing hearing) {
+        // As Progression's CustodialEstablishmentUpdateHelper: one value per defendant and per application, the first
+        // one found in offence, result and prompt order.
+        final List<HearingDayEstablishment> establishments = new ArrayList<>();
+
+        ofNullable(hearing.getProsecutionCases()).stream().flatMap(Collection::stream)
+                .flatMap(prosecutionCase -> prosecutionCase.getDefendants().stream())
+                .forEach(defendant -> defendant.getOffences().stream()
+                        .flatMap(offence -> ofNullable(offence.getJudicialResults()).stream().flatMap(Collection::stream))
+                        // Shared for the first time only: an unchanged re-send has isNewAmendment false.
+                        // TODO CHD-2154: amend & re-share is out of scope here. isNewAmendment is true for new and
+                        //  amended lines alike; the amendmentDate == null condition skips amended ones. Remove that
+                        //  condition under CHD-2154 so an amended prison prompt also updates the later days.
+                        .filter(judicialResult -> TRUE.equals(judicialResult.getIsNewAmendment()) && isNull(judicialResult.getAmendmentDate()))
+                        .map(judicialResult -> establishmentName(judicialResult, CASE_CUSTODIAL_ESTABLISHMENT_PROMPT))
+                        .flatMap(Optional::stream)
+                        .findFirst()
+                        .ifPresent(name -> establishments.add(new HearingDayEstablishment(defendant.getId(), name, null))));
+
+        // As Progression's CustodialEstablishmentUpdateHelper: the linked cases' offences, or, when there are
+        // no linked cases, the court order's offences. Application-level results are not read.
+        ofNullable(hearing.getCourtApplications()).stream().flatMap(Collection::stream)
+                .filter(application -> nonNull(application.getCourtApplicationCases()) || nonNull(application.getCourtOrder()))
+                .forEach(application -> {
+                    final Stream<Offence> offences = nonNull(application.getCourtApplicationCases())
+                            ? application.getCourtApplicationCases().stream().flatMap(courtApplicationCase -> ofNullable(courtApplicationCase.getOffences()).stream().flatMap(Collection::stream))
+                            : application.getCourtOrder().getCourtOrderOffences().stream().map(CourtOrderOffence::getOffence);
+                    offences.flatMap(offence -> ofNullable(offence.getJudicialResults()).stream().flatMap(Collection::stream))
+                            // TODO CHD-2154: remove the amendmentDate == null condition (see the case route above).
+                            .filter(judicialResult -> TRUE.equals(judicialResult.getIsNewAmendment()) && isNull(judicialResult.getAmendmentDate()))
+                            .map(judicialResult -> establishmentName(judicialResult, APPLICATION_CUSTODIAL_ESTABLISHMENT_PROMPT))
+                            .flatMap(Optional::stream)
+                            .findFirst()
+                            .ifPresent(name -> establishments.add(new HearingDayEstablishment(application.getSubject().getId(), name, application.getId())));
+                });
+
+        return establishments;
+    }
+
+    private static Optional<String> establishmentName(final JudicialResult judicialResult, final Predicate<String> isCustodialEstablishmentPrompt) {
+        return ofNullable(judicialResult.getJudicialResultPrompts()).stream().flatMap(Collection::stream)
+                .filter(prompt -> isCustodialEstablishmentPrompt.test(prompt.getPromptReference()))
+                .map(JudicialResultPrompt::getValue)
+                .filter(StringUtils::isNotEmpty)
+                .findFirst();
+    }
+
+    private void sendCommandToRecordHearingDayCustodialEstablishment(final JsonEnvelope event, final RecordHearingDayCustodialEstablishmentCommand command) {
+        sender.send(envelopeFrom(metadataFrom(event.metadata()).withName("hearing.command.record-hearing-day-custodial-establishment"),
+                objectToJsonObjectConverter.convert(command)));
     }
 
     private void sendCommandToStopCustodyTimeLimitClock(final JsonEnvelope event, final Hearing hearing) {
