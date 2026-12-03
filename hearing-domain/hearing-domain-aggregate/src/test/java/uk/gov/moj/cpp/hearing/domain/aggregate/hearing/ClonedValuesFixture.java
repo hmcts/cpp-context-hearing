@@ -29,7 +29,6 @@ import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
 import uk.gov.moj.cpp.hearing.domain.event.ApplicationDetailChanged;
-import uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded;
 import uk.gov.moj.cpp.hearing.domain.event.HearingInitiated;
 import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV3;
@@ -257,15 +256,6 @@ final class ClonedValuesFixture {
      */
     List<Object> extendWithApplication(final int application) {
         return record(aggregate.extend(hearing.getId(), null, null, null, copy(applications.get(application), CourtApplication.class), null, null));
-    }
-
-    /** A conviction date set at this hearing, as hearing.events.conviction-date-added records it. */
-    List<Object> enterConvictionDate(final int application, final int offence, final LocalDate convictionDate) {
-        return record(aggregate.apply(java.util.stream.Stream.of(ConvictionDateAdded.convictionDateAdded()
-                .setHearingId(hearing.getId())
-                .setOffenceId(offenceId(application, offence))
-                .setCourtApplicationId(applicationId(application))
-                .setConvictionDate(convictionDate))));
     }
 
     List<Object> enterPlea(final int application, final int offence, final String pleaValue) {

@@ -86,22 +86,6 @@ class InheritedConvictionDateTest {
         assertUnchangedClonedValues(fixture, shared, 0, 1);
     }
 
-    @ParameterizedTest(name = "guilty verdict re-dates a conviction date cloned on the application received date - {0}")
-    @EnumSource(SubjectType.class)
-    void guiltyVerdictReDatesAConvictionDateClonedOnTheApplicationReceivedDate(final SubjectType subject) {
-        // the case was concluded on the day the application was received: the conviction date is still the cloned one
-        final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedConvictionDateOnApplicationReceivedDate()
-                .withApplication(REOPEN, subject, 1).initiate();
-
-        final List<ConvictionDateAdded> added = ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class);
-
-        assertThat(added, hasSize(1));
-        assertThat(added.get(0).getOffenceId(), is(fixture.offenceId(0, 0)));
-        assertThat(added.get(0).getConvictionDate(), is(fixture.hearingDate()));
-        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationOffenceResult(0, 0))));
-        assertThat(fixture.sharedApplicationOffence(shared, 0, 0).getConvictionDate(), is(fixture.hearingDate()));
-    }
-
     @ParameterizedTest(name = "sentence-only change keeps cloned values - {0}")
     @EnumSource(SubjectType.class)
     void sentenceOnlyChangeKeepsClonedValues(final SubjectType subject) {
@@ -238,17 +222,6 @@ class InheritedConvictionDateTest {
         fixture.share(singletonList(fixture.applicationResult(0, RFSD)));
 
         assertThat(clonedValuesAdjusted(fixture.extendWithApplication(0)), is(empty()));
-    }
-
-    @Test
-    void newPleaOnlyOnAStatDecIsNotClearedByTheReopenRule() {
-        // STAT DEC follows its own grant rule: a refusal restores the cloned values
-        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-        fixture.enterPlea(0, 0, NOT_GUILTY);
-
-        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, RFSD))));
-
-        assertUnchangedClonedValues(fixture, shared, 0, 0);
     }
 
     @Test

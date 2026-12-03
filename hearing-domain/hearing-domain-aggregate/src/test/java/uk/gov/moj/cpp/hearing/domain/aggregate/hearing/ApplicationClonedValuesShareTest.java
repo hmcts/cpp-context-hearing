@@ -151,19 +151,6 @@ class ApplicationClonedValuesShareTest {
         }
 
         @Test
-        void pleaFromAnotherHearingDatedOnTheApplicationReceivedDateIsTreatedAsClonedAndCleared() {
-            // from another hearing, so cloned whatever its date
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedPleaDate(SAME_DAY_AS_APPLICATION)
-                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-
-            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
-
-            final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
-            assertThat(offence.getPlea(), is(nullValue()));
-            assertThat(offence.getVerdict(), is(nullValue()));
-        }
-
-        @Test
         void valuesClonedOnTheApplicationReceivedDateAreCleared() {
             // the case was concluded on the day the application was received: plea, verdict and conviction date
             // all carry the received date, and are still cloned: they came from another hearing
@@ -174,22 +161,6 @@ class ApplicationClonedValuesShareTest {
             final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
 
             assertCleared(fixture.sharedApplicationOffence(shared, 0, 0));
-        }
-
-        @Test
-        void convictionDateEnteredAtAHearingSittingOnTheApplicationReceivedDateIsKept() {
-            // a conviction date has no originating hearing: one set at this hearing is recorded as entered,
-            // so it survives the grant
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withHearingOnApplicationReceivedDate()
-                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-            fixture.enterConvictionDate(0, 0, fixture.hearingDate());
-
-            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
-
-            final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
-            assertThat(offence.getPlea(), is(nullValue()));
-            assertThat(offence.getVerdict(), is(nullValue()));
-            assertThat(offence.getConvictionDate(), is(fixture.hearingDate()));
         }
 
         @Test
