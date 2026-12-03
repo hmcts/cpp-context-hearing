@@ -209,10 +209,11 @@ class ApplicationClonedValuesAdjuster {
     private ApplicationOffenceValues reopenAdjustedValues(final UUID hearingId, final CourtApplication courtApplication, final UUID offenceId,
                                                           final ApplicationOffenceValues previous) {
         final ApplicationOffenceValueHistory history = momento.getApplicationOffenceValueHistory();
-        if (history.cloned(courtApplication.getId(), offenceId).isEmpty()) {
+        final Optional<ApplicationOffenceValues> recorded = history.entered(courtApplication.getId(), offenceId);
+        if (recorded.isEmpty()) {
             return previous;
         }
-        final ApplicationOffenceValues entered = history.entered(courtApplication.getId(), offenceId).orElse(previous);
+        final ApplicationOffenceValues entered = recorded.get();
         final boolean newPleaOnly = nonNull(entered.getPlea()) && !isCloned(entered.getPlea(), hearingId)
                 && (isNull(entered.getVerdict()) || isCloned(entered.getVerdict(), hearingId));
         if (!newPleaOnly) {
