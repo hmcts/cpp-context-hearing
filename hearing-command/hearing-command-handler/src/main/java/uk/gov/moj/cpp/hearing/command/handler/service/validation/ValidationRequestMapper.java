@@ -55,7 +55,7 @@ public class ValidationRequestMapper {
         final Map<String, DefendantDto> defendants = new LinkedHashMap<>();
         final Map<String, OffenceDto> offences = new LinkedHashMap<>();
         mapProsecutionCases(hearing, defendants, offences);
-        mapCourtApplications(hearing, indexCaseMarkersByCaseUrn(hearing), defendants, offences);
+        mapCourtApplications(hearing, indexCaseMarkers(hearing), defendants, offences);
 
         final List<SharedResultsCommandResultLineV2> commandLines =
                 command.getResultLines() != null ? command.getResultLines() : List.of();
@@ -88,26 +88,45 @@ public class ValidationRequestMapper {
 
     /**
      * Court application cases carry no markers of their own, so application offences take the
-     * markers of the hearing's prosecution case with the same URN (empty when that case is not
-     * part of the hearing).
+     * markers of the hearing's prosecution case they relate to: matched by case id, falling back to
+     * case URN (empty when that case is not part of the hearing).
      */
-    private Map<String, List<String>> indexCaseMarkersByCaseUrn(final Hearing hearing) {
-        final Map<String, List<String>> caseMarkersByCaseUrn = new HashMap<>();
+    private CaseMarkerIndex indexCaseMarkers(final Hearing hearing) {
+        final Map<UUID, List<String>> byCaseId = new HashMap<>();
+        final Map<String, List<String>> byCaseUrn = new HashMap<>();
         if (hearing.getProsecutionCases() != null) {
             hearing.getProsecutionCases().stream()
                     .filter(Objects::nonNull)
                     .forEach(prosecutionCase -> {
+                        final List<String> caseMarkers = toCaseMarkerCodes(prosecutionCase.getCaseMarkers());
+                        if (prosecutionCase.getId() != null) {
+                            byCaseId.putIfAbsent(prosecutionCase.getId(), caseMarkers);
+                        }
                         final String caseUrn = extractCaseUrn(prosecutionCase);
                         if (caseUrn != null) {
-                            caseMarkersByCaseUrn.putIfAbsent(caseUrn, toCaseMarkerCodes(prosecutionCase.getCaseMarkers()));
+                            byCaseUrn.putIfAbsent(caseUrn, caseMarkers);
                         }
                     });
         }
-        return caseMarkersByCaseUrn;
+        return new CaseMarkerIndex(byCaseId, byCaseUrn);
+    }
+
+    private record CaseMarkerIndex(Map<UUID, List<String>> byCaseId, Map<String, List<String>> byCaseUrn) {
+
+        List<String> lookup(final DefendantCase defendantCase) {
+            if (defendantCase == null) {
+                return List.of();
+            }
+            if (defendantCase.getCaseId() != null && byCaseId.containsKey(defendantCase.getCaseId())) {
+                return byCaseId.get(defendantCase.getCaseId());
+            }
+            final String caseReference = defendantCase.getCaseReference();
+            return caseReference != null ? byCaseUrn.getOrDefault(caseReference, List.of()) : List.of();
+        }
     }
 
     private void mapCourtApplications(final Hearing hearing,
-                                      final Map<String, List<String>> caseMarkersByCaseUrn,
+                                      final CaseMarkerIndex caseMarkerIndex,
                                       final Map<String, DefendantDto> defendants,
                                       final Map<String, OffenceDto> offences) {
         if (hearing.getCourtApplications() == null) {
@@ -115,11 +134,11 @@ public class ValidationRequestMapper {
         }
         hearing.getCourtApplications().stream()
                 .filter(Objects::nonNull)
-                .forEach(courtApplication -> mapCourtApplication(courtApplication, caseMarkersByCaseUrn, defendants, offences));
+                .forEach(courtApplication -> mapCourtApplication(courtApplication, caseMarkerIndex, defendants, offences));
     }
 
     private void mapCourtApplication(final CourtApplication courtApplication,
-                                     final Map<String, List<String>> caseMarkersByCaseUrn,
+                                     final CaseMarkerIndex caseMarkerIndex,
                                      final Map<String, DefendantDto> defendants,
                                      final Map<String, OffenceDto> offences) {
         final MasterDefendant masterDefendant = extractMasterDefendant(courtApplication.getSubject());
@@ -130,9 +149,7 @@ public class ValidationRequestMapper {
         final String defendantId = defendantCase != null ? uuidToString(defendantCase.getDefendantId()) : null;
         final String caseUrn = defendantCase != null ? defendantCase.getCaseReference() : null;
         final boolean isCivil = isCivilApplication(courtApplication);
-        final List<String> caseMarkers = caseUrn != null
-                ? caseMarkersByCaseUrn.getOrDefault(caseUrn, List.of())
-                : List.of();
+        final List<String> caseMarkers = caseMarkerIndex.lookup(defendantCase);
 
         defendants.putIfAbsent(defendantId, toDefendantDto(masterDefendant, defendantId));
         extractApplicationOffences(courtApplication)
