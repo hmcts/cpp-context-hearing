@@ -7,7 +7,6 @@ import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 import static java.util.UUID.fromString;
 import static java.util.stream.Collectors.toList;
-import static java.util.stream.Collectors.toSet;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.applicationTypeCode;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isEnteredAtThisHearing;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isReopenApplication;
@@ -20,7 +19,6 @@ import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.Offence;
-import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.Target2;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.event.result.AdjustedApplicationOffence;
@@ -41,9 +39,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 /**
  * Clears (granted) or restores (not granted) the plea, verdict and conviction date cloned onto a
  * STAT DEC application's offences from an earlier hearing. For a REOPEN application, whatever the result, clears the
@@ -53,8 +48,6 @@ import org.slf4j.LoggerFactory;
  * aggregate and view-store state.
  */
 class ApplicationClonedValuesAdjuster {
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(ApplicationClonedValuesAdjuster.class);
 
     private static final UUID G = fromString("2b3f7c20-8fc1-4fad-9076-df196c24b27e");
     private static final UUID STDEC = fromString("e2f6e11b-c3a2-4e76-8d29-fbede4174988");
@@ -94,7 +87,6 @@ class ApplicationClonedValuesAdjuster {
             return emptyList();
         }
 
-        final Set<UUID> caseOffenceIds = caseOffenceIds(sharedHearing);
         final List<ApplicationClonedValuesAdjusted> events = new ArrayList<>();
         sharedHearing.setCourtApplications(sharedHearing.getCourtApplications().stream()
                 .map(courtApplication -> {
@@ -103,7 +95,7 @@ class ApplicationClonedValuesAdjuster {
                     }
                     return latestAdjustingResult(courtApplication, hearingDay, resultLines)
                             .map(adjustingResult -> {
-                                final Adjusted adjusted = adjust(hearingId, hearingDay, sharedTime, courtApplication, adjustingResult, caseOffenceIds);
+                                final Adjusted adjusted = adjust(hearingId, hearingDay, sharedTime, courtApplication, adjustingResult);
                                 adjusted.event.ifPresent(events::add);
                                 return adjusted.courtApplication;
                             })
@@ -128,18 +120,18 @@ class ApplicationClonedValuesAdjuster {
                 .findFirst()
                 .flatMap(courtApplication -> latestAdjustingResultOnOtherDays(courtApplication, null)
                         .flatMap(adjustingResult -> adjust(hearingId, adjustingResult.hearingDay, adjustedTime, courtApplication,
-                                adjustingResult, caseOffenceIds(hearing)).event));
+                                adjustingResult).event));
     }
 
     private Adjusted adjust(final UUID hearingId, final LocalDate hearingDay, final ZonedDateTime sharedTime, final CourtApplication courtApplication,
-                            final ApplicationResult adjustingResult, final Set<UUID> caseOffenceIds) {
+                            final ApplicationResult adjustingResult) {
         final List<AdjustedApplicationOffence> adjustedOffences = new ArrayList<>();
 
         final List<CourtApplicationCase> courtApplicationCases = ofNullable(courtApplication.getCourtApplicationCases()).orElse(emptyList()).stream()
                 .map(courtApplicationCase -> CourtApplicationCase.courtApplicationCase()
                         .withValuesFrom(courtApplicationCase)
                         .withOffences(ofNullable(courtApplicationCase.getOffences()).map(offences -> offences.stream()
-                                .map(offence -> adjustOffence(hearingId, courtApplication, offence, adjustingResult, caseOffenceIds, adjustedOffences))
+                                .map(offence -> adjustOffence(hearingId, courtApplication, offence, adjustingResult, adjustedOffences))
                                 .collect(toList())).orElse(null))
                         .build())
                 .collect(toList());
@@ -163,17 +155,10 @@ class ApplicationClonedValuesAdjuster {
 
     /**
      * The offence with its adjusted plea, verdict and conviction date, recording the change in {@code adjustedOffences};
-     * the offence unchanged when nothing changes or its id is also a case offence on the hearing.
+     * the offence unchanged when nothing changes.
      */
     private Offence adjustOffence(final UUID hearingId, final CourtApplication courtApplication, final Offence offence,
-                                  final ApplicationResult adjustingResult, final Set<UUID> caseOffenceIds,
-                                  final List<AdjustedApplicationOffence> adjustedOffences) {
-        if (caseOffenceIds.contains(offence.getId())) {
-            // progression can copy a case offence id onto an application offence: changing it would change the case
-            LOGGER.warn("Cloned values not adjusted for offence {} of application {} on hearing {}: the id is also a case offence on the hearing",
-                    offence.getId(), courtApplication.getId(), hearingId);
-            return offence;
-        }
+                                  final ApplicationResult adjustingResult, final List<AdjustedApplicationOffence> adjustedOffences) {
         final ApplicationOffenceValues previous = ApplicationOffenceValues.of(offence);
         final ApplicationOffenceValues adjusted = isReopenApplication(courtApplication)
                 ? reopenAdjustedValues(hearingId, courtApplication, offence.getId(), previous)
@@ -298,16 +283,6 @@ class ApplicationClonedValuesAdjuster {
                 .filter(result -> !grantOrRefusalOnly
                         || GRANTED_RESULTS.contains(result.resultDefinitionId) || NOT_GRANTED_RESULTS.contains(result.resultDefinitionId))
                 .reduce((earlier, later) -> AMENDMENT_ORDER.compare(later.amendmentDate, earlier.amendmentDate) >= 0 ? later : earlier);
-    }
-
-    private static Set<UUID> caseOffenceIds(final Hearing hearing) {
-        return ofNullable(hearing.getProsecutionCases()).map(Collection::stream).orElseGet(Stream::empty)
-                .map(ProsecutionCase::getDefendants)
-                .filter(Objects::nonNull)
-                .flatMap(Collection::stream)
-                .flatMap(defendant -> ofNullable(defendant.getOffences()).map(Collection::stream).orElseGet(Stream::empty))
-                .map(Offence::getId)
-                .collect(toSet());
     }
 
     static Stream<Offence> applicationOffences(final CourtApplication courtApplication) {

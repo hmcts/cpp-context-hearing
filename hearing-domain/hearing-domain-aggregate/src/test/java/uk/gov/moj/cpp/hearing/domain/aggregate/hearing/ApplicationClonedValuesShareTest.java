@@ -454,25 +454,6 @@ class ApplicationClonedValuesShareTest {
     class Guards {
 
         @Test
-        void applicationOffenceSharingACaseOffenceIdIsSkipped() {
-            // progression can copy a case offence id onto an application offence
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 2)
-                    .withApplicationOffenceSharingCaseOffenceId().withCaseOffenceCarryingValues().initiate();
-
-            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
-
-            final ResultsSharedV3 shared = resultsShared(events);
-            assertClonedValuesPresent(fixture, fixture.sharedApplicationOffence(shared, 0, 0));
-            assertThat(fixture.sharedCaseOffence(shared).getConvictionDate(), is(fixture.originalConvictionDate()));
-            assertThat(fixture.sharedCaseOffence(shared).getVerdict(), is(notNullValue()));
-            assertCleared(fixture.sharedApplicationOffence(shared, 0, 1));
-            final List<JsonNode> adjusted = clonedValuesAdjusted(events);
-            assertThat(adjusted, hasSize(1));
-            assertThat(adjusted.get(0).path("offences").size(), is(1));
-            assertThat(adjusted.get(0).path("offences").get(0).path("offenceId").asText(), is(fixture.offenceId(0, 1).toString()));
-        }
-
-        @Test
         void hearingExtendedWithTheClonedValuesAfterASharedGrantReappliesTheClear() {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             fixture.share(singletonList(fixture.applicationResult(0, G)));
