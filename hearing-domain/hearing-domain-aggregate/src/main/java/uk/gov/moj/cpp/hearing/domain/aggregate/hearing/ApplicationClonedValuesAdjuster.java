@@ -139,28 +139,7 @@ class ApplicationClonedValuesAdjuster {
                 .map(courtApplicationCase -> CourtApplicationCase.courtApplicationCase()
                         .withValuesFrom(courtApplicationCase)
                         .withOffences(ofNullable(courtApplicationCase.getOffences()).map(offences -> offences.stream()
-                                .map(offence -> {
-                                    if (caseOffenceIds.contains(offence.getId())) {
-                                        // progression can copy a case offence id onto an application offence: changing it would change the case
-                                        LOGGER.warn("Cloned values not adjusted for offence {} of application {} on hearing {}: the id is also a case offence on the hearing",
-                                                offence.getId(), courtApplication.getId(), hearingId);
-                                        return offence;
-                                    }
-                                    final ApplicationOffenceValues previous = ApplicationOffenceValues.of(offence);
-                                    final ApplicationOffenceValues adjusted = isReopenApplication(courtApplication)
-                                            ? reopenAdjustedValues(hearingId, courtApplication, offence.getId(), previous)
-                                            : statDecAdjustedValues(hearingId, courtApplication, offence.getId(), previous, adjustingResult);
-                                    if (adjusted.equals(previous)) {
-                                        return offence;
-                                    }
-                                    adjustedOffences.add(new AdjustedApplicationOffence(offence.getId(), fieldsChanged(previous, adjusted), previous, adjusted));
-                                    return Offence.offence()
-                                            .withValuesFrom(offence)
-                                            .withPlea(adjusted.getPlea())
-                                            .withVerdict(adjusted.getVerdict())
-                                            .withConvictionDate(adjusted.getConvictionDate())
-                                            .build();
-                                })
+                                .map(offence -> adjustOffence(hearingId, courtApplication, offence, adjustingResult, caseOffenceIds, adjustedOffences))
                                 .collect(toList())).orElse(null))
                         .build())
                 .collect(toList());
@@ -180,6 +159,35 @@ class ApplicationClonedValuesAdjuster {
                 .withValuesFrom(courtApplication)
                 .withCourtApplicationCases(courtApplicationCases)
                 .build(), event);
+    }
+
+    /**
+     * The offence with its adjusted plea, verdict and conviction date, recording the change in {@code adjustedOffences};
+     * the offence unchanged when nothing changes or its id is also a case offence on the hearing.
+     */
+    private Offence adjustOffence(final UUID hearingId, final CourtApplication courtApplication, final Offence offence,
+                                  final ApplicationResult adjustingResult, final Set<UUID> caseOffenceIds,
+                                  final List<AdjustedApplicationOffence> adjustedOffences) {
+        if (caseOffenceIds.contains(offence.getId())) {
+            // progression can copy a case offence id onto an application offence: changing it would change the case
+            LOGGER.warn("Cloned values not adjusted for offence {} of application {} on hearing {}: the id is also a case offence on the hearing",
+                    offence.getId(), courtApplication.getId(), hearingId);
+            return offence;
+        }
+        final ApplicationOffenceValues previous = ApplicationOffenceValues.of(offence);
+        final ApplicationOffenceValues adjusted = isReopenApplication(courtApplication)
+                ? reopenAdjustedValues(hearingId, courtApplication, offence.getId(), previous)
+                : statDecAdjustedValues(hearingId, courtApplication, offence.getId(), previous, adjustingResult);
+        if (adjusted.equals(previous)) {
+            return offence;
+        }
+        adjustedOffences.add(new AdjustedApplicationOffence(offence.getId(), fieldsChanged(previous, adjusted), previous, adjusted));
+        return Offence.offence()
+                .withValuesFrom(offence)
+                .withPlea(adjusted.getPlea())
+                .withVerdict(adjusted.getVerdict())
+                .withConvictionDate(adjusted.getConvictionDate())
+                .build();
     }
 
     /**
