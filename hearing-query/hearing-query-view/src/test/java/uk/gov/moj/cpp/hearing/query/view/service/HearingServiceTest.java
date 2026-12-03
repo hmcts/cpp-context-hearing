@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.hearing.query.view.service;
 
+import static org.hamcrest.Matchers.contains;
 import static com.google.common.io.Resources.getResource;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.hasJsonPath;
 import static java.math.BigInteger.valueOf;
@@ -103,6 +104,8 @@ import uk.gov.justice.services.messaging.Envelope;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.messaging.Metadata;
 import uk.gov.justice.services.messaging.spi.DefaultJsonMetadata;
+import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingDayCustodialEstablishmentKey;
+import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingDayCustodialEstablishment;
 import uk.gov.moj.cpp.hearing.domain.DefendantDetail;
 import uk.gov.moj.cpp.hearing.domain.DefendantInfoQueryResult;
 import uk.gov.moj.cpp.hearing.event.nowsdomain.referencedata.nows.CrackedIneffectiveVacatedTrialType;
@@ -144,6 +147,7 @@ import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.ApplicationTar
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.ApplicationTargetListResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.DraftResultResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.GetShareResultsV2Response;
+import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDayCustodialEstablishmentDetails;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDetailsResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.NowListResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.ProsecutionCaseResponse;
@@ -162,6 +166,7 @@ import uk.gov.moj.cpp.hearing.repository.HearingEventDefinitionRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingEventPojo;
 import uk.gov.moj.cpp.hearing.repository.HearingEventRepository;
 import uk.gov.moj.cpp.hearing.dto.HearingCaseForDayRow;
+import uk.gov.moj.cpp.hearing.repository.HearingDayCustodialEstablishmentRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingYouthCourtDefendantsRepository;
 import uk.gov.moj.cpp.hearing.repository.NowRepository;
@@ -182,6 +187,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import javax.json.JsonArray;
 import javax.json.JsonObject;
@@ -216,6 +222,8 @@ public class HearingServiceTest {
     private uk.gov.justice.core.courts.HearingEvent hearingEvent;
     @Mock
     private HearingRepository hearingRepository;
+    @Mock
+    private HearingDayCustodialEstablishmentRepository hearingDayCustodialEstablishmentRepository;
     @Mock
     private ReferenceDataService referenceDataService;
     @Mock
@@ -643,6 +651,114 @@ public class HearingServiceTest {
         assertThat(response, isBean(HearingDetailsResponse.class)
                 .with(HearingDetailsResponse::getHearing, is(pojo))
         );
+    }
+
+    @Test
+    public void shouldReturnTheHearingDayCustodialEstablishmentsOrderedByDateThenPerson() {
+        final UUID hearingId = randomUUID();
+        final UUID personA = new UUID(0, 1);
+        final UUID personB = new UUID(0, 2);
+        final LocalDate day1 = LocalDate.of(2026, 12, 1);
+        final LocalDate day2 = day1.plusDays(1);
+        givenHearingDetails(hearingId, asList(caseWithDefendants(personA, personB)), null);
+        when(hearingDayCustodialEstablishmentRepository.findByHearingId(hearingId)).thenReturn(asList(
+                establishmentRow(hearingId, personB, day2, "HMP Sample"),
+                establishmentRow(hearingId, personA, day2, "HMP Example"),
+                establishmentRow(hearingId, personA, day1, "HMP Example")));
+
+        final HearingDetailsResponse response = hearingService.getHearingDetailsResponseById(null, hearingId, null, prosecutionCasesIdsWithAccess, false);
+
+        assertThat(response.getHearingDayCustodialEstablishments(), contains(
+                new HearingDayCustodialEstablishmentDetails(personA, day1, "HMP Example"),
+                new HearingDayCustodialEstablishmentDetails(personA, day2, "HMP Example"),
+                new HearingDayCustodialEstablishmentDetails(personB, day2, "HMP Sample")));
+    }
+
+    /**
+     * A DDJ or Recorder sees only the cases they may access. A defendant of a case the access filter
+     * removed must not appear in the per-day establishments either.
+     */
+    @Test
+    public void shouldKeepOnlyTheHearingDayCustodialEstablishmentsOfPeopleInTheFilteredResponse() {
+        final UUID hearingId = randomUUID();
+        final UUID accessibleDefendant = randomUUID();
+        final UUID inaccessibleDefendant = randomUUID();
+        final LocalDate day1 = LocalDate.of(2026, 12, 1);
+        final Hearing entity = givenHearingDetails(hearingId, asList(caseWithDefendants(accessibleDefendant)), null);
+        when(filterHearingsBasedOnPermissions.filterHearings(any(), any())).thenReturn(asList(entity));
+        when(hearingDayCustodialEstablishmentRepository.findByHearingId(hearingId)).thenReturn(asList(
+                establishmentRow(hearingId, accessibleDefendant, day1, "HMP Example"),
+                establishmentRow(hearingId, inaccessibleDefendant, day1, "HMP Sample")));
+
+        final HearingDetailsResponse response = hearingService.getHearingDetailsResponseById(null, hearingId, null, prosecutionCasesIdsWithAccess, true);
+
+        assertThat(response.getHearingDayCustodialEstablishments(), contains(
+                new HearingDayCustodialEstablishmentDetails(accessibleDefendant, day1, "HMP Example")));
+    }
+
+    @Test
+    public void shouldKeepTheHearingDayCustodialEstablishmentsOfAnApplicationSubject() {
+        final UUID hearingId = randomUUID();
+        final UUID subjectId = randomUUID();
+        final LocalDate day1 = LocalDate.of(2026, 12, 1);
+        givenHearingDetails(hearingId, null, asList(CourtApplication.courtApplication()
+                .withId(randomUUID())
+                .withSubject(CourtApplicationParty.courtApplicationParty().withId(subjectId).build())
+                .build()));
+        when(hearingDayCustodialEstablishmentRepository.findByHearingId(hearingId)).thenReturn(asList(
+                establishmentRow(hearingId, subjectId, day1, "HMP Example")));
+
+        final HearingDetailsResponse response = hearingService.getHearingDetailsResponseById(null, hearingId, null, prosecutionCasesIdsWithAccess, false);
+
+        assertThat(response.getHearingDayCustodialEstablishments(), contains(
+                new HearingDayCustodialEstablishmentDetails(subjectId, day1, "HMP Example")));
+    }
+
+    @Test
+    public void shouldLeaveTheHearingDayCustodialEstablishmentsAbsentWhenNoneBelongsToPeopleInTheResponse() {
+        final UUID hearingId = randomUUID();
+        givenHearingDetails(hearingId, asList(caseWithDefendants(randomUUID())), null);
+        when(hearingDayCustodialEstablishmentRepository.findByHearingId(hearingId)).thenReturn(asList(
+                establishmentRow(hearingId, randomUUID(), LocalDate.of(2026, 12, 1), "HMP Example")));
+
+        final HearingDetailsResponse response = hearingService.getHearingDetailsResponseById(null, hearingId, null, prosecutionCasesIdsWithAccess, false);
+
+        assertThat(response.getHearingDayCustodialEstablishments(), is(nullValue()));
+    }
+
+    @Test
+    public void shouldLeaveTheHearingDayCustodialEstablishmentsAbsentWhenThereAreNone() {
+        final UUID hearingId = randomUUID();
+        givenHearingDetails(hearingId, null, null);
+
+        final HearingDetailsResponse response = hearingService.getHearingDetailsResponseById(null, hearingId, null, prosecutionCasesIdsWithAccess, false);
+
+        assertThat(response.getHearingDayCustodialEstablishments(), is(nullValue()));
+    }
+
+    private Hearing givenHearingDetails(final UUID hearingId, final List<ProsecutionCase> prosecutionCases, final List<CourtApplication> courtApplications) {
+        final Hearing entity = mock(Hearing.class);
+        final uk.gov.justice.core.courts.Hearing pojo = uk.gov.justice.core.courts.Hearing.hearing()
+                .withId(hearingId)
+                .withProsecutionCases(prosecutionCases == null ? null : new ArrayList<>(prosecutionCases))
+                .withCourtApplications(courtApplications == null ? null : new ArrayList<>(courtApplications))
+                .build();
+        when(hearingRepository.findBy(hearingId)).thenReturn(entity);
+        when(hearingJPAMapper.fromJPA(entity)).thenReturn(pojo);
+        return entity;
+    }
+
+    private static ProsecutionCase caseWithDefendants(final UUID... defendantIds) {
+        return ProsecutionCase.prosecutionCase()
+                .withId(randomUUID())
+                .withDefendants(Arrays.stream(defendantIds)
+                        .map(defendantId -> uk.gov.justice.core.courts.Defendant.defendant().withId(defendantId).build())
+                        .collect(Collectors.toCollection(ArrayList::new)))
+                .build();
+    }
+
+    private static HearingDayCustodialEstablishment establishmentRow(final UUID hearingId, final UUID personId, final LocalDate date, final String establishment) {
+        return new HearingDayCustodialEstablishment(new HearingDayCustodialEstablishmentKey(hearingId, personId, date), establishment);
     }
 
     @Test

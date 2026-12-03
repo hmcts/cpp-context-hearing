@@ -621,6 +621,31 @@ public class UseCases {
         return command;
     }
 
+    /**
+     * As {@link #shareResultsPerDay(RequestSpecification, UUID, ShareDaysResultsCommand, List)}, but each line is
+     * shared for the first time, as the UI shares it: without an amendment date, which the UI sets only in the
+     * Amend flow.
+     */
+    public static ShareDaysResultsCommand shareResultsPerDayForTheFirstTime(final RequestSpecification requestSpec, final UUID hearingId, final ShareDaysResultsCommand command, final List<Target> targets) {
+
+        command.setResultLines(
+                targets.stream()
+                        .flatMap(UseCases::sharedResultsResultLinePerDay)
+                        .map(resultLine -> {
+                            resultLine.setAmendmentDate(null);
+                            return resultLine;
+                        })
+                        .collect(toList()));
+
+        makeCommand(requestSpec, "hearing.share-days-results")
+                .ofType("application/vnd.hearing.shared-results+json")
+                .withArgs(hearingId, command.getHearingDay())
+                .withPayload(command)
+                .executeSuccessfully();
+
+        return command;
+    }
+
     public static ShareDaysResultsCommand shareResultsPerDay(final RequestSpecification requestSpec, final UUID hearingId, final UUID caseId, final ShareDaysResultsCommand command, final List<Target> targets) {
 
         command.setResultLines(

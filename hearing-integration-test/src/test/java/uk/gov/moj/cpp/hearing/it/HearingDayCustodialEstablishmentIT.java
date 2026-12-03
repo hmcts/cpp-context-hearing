@@ -1,62 +1,66 @@
 package uk.gov.moj.cpp.hearing.it;
 
-import static com.jayway.jsonpath.matchers.JsonPathMatchers.isJson;
-import static com.jayway.jsonpath.matchers.JsonPathMatchers.withJsonPath;
+import static java.util.Collections.singletonList;
+import static java.util.Arrays.asList;
+import static java.util.Optional.ofNullable;
 import static java.util.UUID.randomUUID;
-import static java.util.concurrent.TimeUnit.SECONDS;
-import static org.awaitility.Awaitility.await;
-import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static uk.gov.justice.core.courts.HearingDay.hearingDay;
-import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
-import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
-import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
-import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUID;
+import static uk.gov.justice.core.courts.JurisdictionType.CROWN;
+import static uk.gov.justice.core.courts.HearingLanguage.ENGLISH;
+import static uk.gov.justice.services.test.utils.core.random.RandomGenerator.PAST_LOCAL_DATE;
+import static uk.gov.justice.services.test.utils.core.random.RandomGenerator.STRING;
+import static uk.gov.moj.cpp.hearing.it.Queries.getHearingPollForMatch;
+import static uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand.initiateHearingCommand;
 import static uk.gov.moj.cpp.hearing.it.UseCases.initiateHearing;
-import static uk.gov.moj.cpp.hearing.it.Utilities.listenFor;
+import static uk.gov.moj.cpp.hearing.it.UseCases.shareResultsPerDayForTheFirstTime;
 import static uk.gov.moj.cpp.hearing.steps.HearingStepDefinitions.givenAUserHasLoggedInAsACourtClerk;
-import static uk.gov.moj.cpp.hearing.test.CommandHelpers.h;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.InitiateHearingCommandTemplates.standardInitiateHearingTemplate;
+import static uk.gov.moj.cpp.hearing.test.CoreTestTemplates.defaultArguments;
+import static uk.gov.moj.cpp.hearing.test.CoreTestTemplates.DefendantType.PERSON;
+import static uk.gov.moj.cpp.hearing.test.CoreTestTemplates.CoreTemplateArguments.toMap;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.SaveDraftResultsCommandTemplates.saveDraftResultCommandTemplate;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.SaveDraftResultsCommandTemplates.saveDraftResultCommandTemplateWithApplicationAndOffence;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.ShareResultsCommandTemplates.basicShareResultsCommandV2Template;
+import static uk.gov.moj.cpp.hearing.test.matchers.BeanMatcher.isBean;
+import static uk.gov.moj.cpp.hearing.utils.ReferenceDataStub.stubGetAllResultDefinitions;
+import static uk.gov.moj.cpp.hearing.utils.ResultDefinitionUtil.getCategoryForResultDefinition;
+import static uk.gov.moj.cpp.hearing.utils.StubNowsReferenceData.setupNowsReferenceData;
 import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.stubUsersAndGroupsUserRoles;
 
+import uk.gov.justice.core.courts.CourtCentre;
+import uk.gov.justice.core.courts.Hearing;
+import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.HearingDay;
+import uk.gov.justice.core.courts.Prompt;
+import uk.gov.justice.core.courts.ResultLine;
+import uk.gov.justice.core.courts.Target;
 import uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand;
-import uk.gov.moj.cpp.hearing.it.Utilities.EventListener;
+import uk.gov.moj.cpp.hearing.command.result.ShareDaysResultsCommand;
+import uk.gov.moj.cpp.hearing.event.nowsdomain.referencedata.resultdefinition.AllResultDefinitions;
+import uk.gov.moj.cpp.hearing.event.nowsdomain.referencedata.resultdefinition.ResultDefinition;
+import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDayCustodialEstablishmentDetails;
+import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDetailsResponse;
+import uk.gov.moj.cpp.hearing.test.CoreTestTemplates;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.HashMap;
 import java.util.UUID;
+import java.util.Map;
 
-import javax.jms.JMSException;
-import javax.jms.MessageProducer;
-import javax.jms.Session;
-import javax.jms.TextMessage;
-import javax.json.JsonObject;
-
-import io.restassured.path.json.JsonPath;
-import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
-import org.apache.activemq.artemis.jms.client.ActiveMQQueue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * CHD-2926, first slice: {@code hearing.command.record-hearing-day-custodial-establishment}
- * through the real stack. The flow runs command handler, then aggregate, then
- * {@code hearing.events.hearing-day-custodial-establishment-recorded}, then the listener, and
- * ends in {@code ha_hearing_day_custodial_establishment}.
- *
- * <p>The command has no REST endpoint, and the share-time processor that will send it is not
- * written yet. So the test puts the command straight on the command-handler queue, as the
- * processor will. It verifies the private event and the view-store rows, because there is no
- * query yet either.
+ * CHD-2926: the custodial establishment of a multi-day hearing, per day, through the real stack. A
+ * result is shared through {@code hearing.share-days-results}, so the results-shared processor sends
+ * {@code hearing.command.record-hearing-day-custodial-establishment}, and the days are read back from
+ * {@code hearing.get.hearing}.
  *
  * <p>The hearing's days are all in the future (tomorrow onwards), so the future-date rule never
  * hides a day here.
@@ -64,70 +68,202 @@ import org.junit.jupiter.api.Test;
 @SuppressWarnings("squid:S2699")
 class HearingDayCustodialEstablishmentIT extends AbstractIT {
 
-    private static final String COMMAND = "hearing.command.record-hearing-day-custodial-establishment";
-    private static final String EVENT = "hearing.events.hearing-day-custodial-establishment-recorded";
-    private static final String COMMAND_HANDLER_QUEUE = "jms.queue.hearing.handler.command";
-    private static final String HOST = System.getProperty("INTEGRATION_HOST_KEY", "localhost");
+    private static final String LISTING_OFFICER_USER_GROUP = "Listing Officer";
 
     private static final LocalDate DAY_1 = LocalDate.now(ZoneId.of("Europe/London")).plusDays(1);
     private static final LocalDate DAY_2 = DAY_1.plusDays(1);
     private static final LocalDate DAY_3 = DAY_1.plusDays(2);
 
+    private static final String PRISON = "HMP Example";
+    private static final String OTHER_PRISON = "HMP Sample";
+    private static final String THIRD_PRISON = "HMP Third";
+    private static final String PRISON_PROMPT_REFERENCE = "prisonOrganisationName";
+
     private final UUID userId = randomUUID();
+    private InitiateHearingCommand initiateHearingCommand;
     private UUID hearingId;
 
     @BeforeEach
-    void givenAThreeDayHearingStartingTomorrow() {
+    void givenACourtClerk() {
         givenAUserHasLoggedInAsACourtClerk(userId);
         stubUsersAndGroupsUserRoles(userId);
+    }
 
-        final InitiateHearingCommand command = standardInitiateHearingTemplate();
+    /**
+     * AC1 and AC5, end to end, for two defendants of one case. On day 1 one share gives each defendant
+     * a different custodial establishment; each one shows on day 1 and every later day for that
+     * defendant only. On day 2 a new establishment is shared for defendant A alone: A's day 2 and day 3
+     * change, A's day 1 stays, and defendant B's days are not touched. The days are read as Manage
+     * Hearing reads them, from {@code hearing.get.hearing}. Each share goes through
+     * {@code hearing.share-days-results}, the results-shared processor and the new command.
+     */
+    @Test
+    void eachDefendantsCustodialEstablishmentIsShownOnTheSharedDayAndEveryLaterDayUntilChanged() {
+        final Map<UUID, List<UUID>> twoDefendantsWithOneOffenceEach = new HashMap<>();
+        twoDefendantsWithOneOffenceEach.put(randomUUID(), asList(randomUUID()));
+        twoDefendantsWithOneOffenceEach.put(randomUUID(), asList(randomUUID()));
+        givenAThreeDayHearingStartingTomorrow(initiateHearingCommand()
+                .setHearing(CoreTestTemplates.hearing(defaultArguments()
+                        .setStructure(toMap(randomUUID(), twoDefendantsWithOneOffenceEach))
+                        .setDefendantType(PERSON)
+                        .setHearingLanguage(ENGLISH)
+                        .setJurisdictionType(CROWN)).build()));
+        final LocalDate orderDate = PAST_LOCAL_DATE.next();
+        final ResultDefinition prisonResultDefinition = givenAPrisonResultDefinition(orderDate);
+        final List<Defendant> defendants = initiateHearingCommand.getHearing().getProsecutionCases().get(0).getDefendants();
+        final Defendant defendantA = defendants.get(0);
+        final Defendant defendantB = defendants.get(1);
+
+        shareDay(DAY_1,
+                withPrisonResult(caseTarget(orderDate, DAY_1, defendantA), prisonResultDefinition, PRISON),
+                withPrisonResult(caseTarget(orderDate, DAY_1, defendantB), prisonResultDefinition, OTHER_PRISON));
+        getHearingPollForMatch(hearingId, isBean(HearingDetailsResponse.class)
+                .with(HearingDetailsResponse::getHearingDayCustodialEstablishments, containsInAnyOrder(
+                        new HearingDayCustodialEstablishmentDetails(defendantA.getId(), DAY_1, PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantA.getId(), DAY_2, PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantA.getId(), DAY_3, PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantB.getId(), DAY_1, OTHER_PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantB.getId(), DAY_2, OTHER_PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantB.getId(), DAY_3, OTHER_PRISON))));
+
+        shareDay(DAY_2, withPrisonResult(caseTarget(orderDate, DAY_2, defendantA), prisonResultDefinition, THIRD_PRISON));
+        getHearingPollForMatch(hearingId, isBean(HearingDetailsResponse.class)
+                .with(HearingDetailsResponse::getHearingDayCustodialEstablishments, containsInAnyOrder(
+                        new HearingDayCustodialEstablishmentDetails(defendantA.getId(), DAY_1, PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantA.getId(), DAY_2, THIRD_PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantA.getId(), DAY_3, THIRD_PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantB.getId(), DAY_1, OTHER_PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantB.getId(), DAY_2, OTHER_PRISON),
+                        new HearingDayCustodialEstablishmentDetails(defendantB.getId(), DAY_3, OTHER_PRISON))));
+    }
+
+    /**
+     * AC5, application route: a non-standalone application (it has a linked case) whose linked-case
+     * offence is resulted with a prison prompt on day 1. The establishment is recorded for the
+     * application's subject (its {@code subject.id}) on day 1 and every later day. A different prison
+     * shared on day 2 then updates day 2 and day 3 and leaves day 1 as it was.
+     */
+    @Test
+    void aCustodialEstablishmentSharedOnALinkedApplicationIsShownForItsSubjectUntilChanged() {
+        givenAThreeDayHearingStartingTomorrow(standardInitiateHearingTemplate());
+        final LocalDate orderDate = PAST_LOCAL_DATE.next();
+        final ResultDefinition prisonResultDefinition = givenAPrisonResultDefinition(orderDate);
+        final UUID subjectId = initiateHearingCommand.getHearing().getCourtApplications().get(0).getSubject().getId();
+
+        shareDay(DAY_1, withPrisonResult(saveDraftResultCommandTemplateWithApplicationAndOffence(initiateHearingCommand, orderDate, DAY_1).getTarget(),
+                prisonResultDefinition, PRISON));
+        getHearingPollForMatch(hearingId, isBean(HearingDetailsResponse.class)
+                .with(HearingDetailsResponse::getHearingDayCustodialEstablishments, contains(
+                        new HearingDayCustodialEstablishmentDetails(subjectId, DAY_1, PRISON),
+                        new HearingDayCustodialEstablishmentDetails(subjectId, DAY_2, PRISON),
+                        new HearingDayCustodialEstablishmentDetails(subjectId, DAY_3, PRISON))));
+
+        shareDay(DAY_2, withPrisonResult(saveDraftResultCommandTemplateWithApplicationAndOffence(initiateHearingCommand, orderDate, DAY_2).getTarget(),
+                prisonResultDefinition, OTHER_PRISON));
+        getHearingPollForMatch(hearingId, isBean(HearingDetailsResponse.class)
+                .with(HearingDetailsResponse::getHearingDayCustodialEstablishments, contains(
+                        new HearingDayCustodialEstablishmentDetails(subjectId, DAY_1, PRISON),
+                        new HearingDayCustodialEstablishmentDetails(subjectId, DAY_2, OTHER_PRISON),
+                        new HearingDayCustodialEstablishmentDetails(subjectId, DAY_3, OTHER_PRISON))));
+    }
+
+    private void givenAThreeDayHearingStartingTomorrow(final InitiateHearingCommand command) {
         command.getHearing().setHearingDays(List.of(day(DAY_1, 0), day(DAY_2, 1), day(DAY_3, 2)));
-        hearingId = h(initiateHearing(getRequestSpec(), command)).getHearing().getId();
+        initiateHearingCommand = initiateHearing(getRequestSpec(), command);
+        hearingId = initiateHearingCommand.getHearing().getId();
     }
 
-    @Test
-    void recordsTheEstablishmentOfEachPersonForTheSharedDayAndEveryLaterDay() throws Exception {
-        final UUID personA = randomUUID();
-        final UUID personB = randomUUID();
-
-        try (EventListener recorded = listenFor(EVENT, "hearing.event")
-                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
-
-            sendRecordCommand(DAY_1, establishment(personA, "HMP Example"), establishment(personB, "HMP Sample"));
-
-            final JsonPath event = recorded.waitFor();
-            assertThat(event.getList("establishments[0].hearingDates"), contains(DAY_1.toString(), DAY_2.toString(), DAY_3.toString()));
-            assertThat(event.getList("establishments[1].hearingDates"), contains(DAY_1.toString(), DAY_2.toString(), DAY_3.toString()));
-        }
-
-        awaitRows(personA, List.of(row(DAY_1, "HMP Example"), row(DAY_2, "HMP Example"), row(DAY_3, "HMP Example")));
-        awaitRows(personB, List.of(row(DAY_1, "HMP Sample"), row(DAY_2, "HMP Sample"), row(DAY_3, "HMP Sample")));
+    /**
+     * A draft target on the defendant's first offence for the given day, built with the standard
+     * template, which targets the first defendant.
+     */
+    private Target caseTarget(final LocalDate orderDate, final LocalDate hearingDay, final Defendant defendant) {
+        return saveDraftResultCommandTemplate(initiateHearingCommand, orderDate, hearingDay).getTarget()
+                .setDefendantId(defendant.getId())
+                .setOffenceId(defendant.getOffences().get(0).getId());
     }
 
-    @Test
-    void aLaterDaysValueReplacesThatDayAndTheDaysAfterButLeavesEarlierDays() throws Exception {
-        final UUID person = randomUUID();
-
-        sendRecordCommand(DAY_1, establishment(person, "HMP Example"));
-        awaitRows(person, List.of(row(DAY_1, "HMP Example"), row(DAY_2, "HMP Example"), row(DAY_3, "HMP Example")));
-
-        sendRecordCommand(DAY_2, establishment(person, "HMP Sample"));
-        awaitRows(person, List.of(row(DAY_1, "HMP Example"), row(DAY_2, "HMP Sample"), row(DAY_3, "HMP Sample")));
+    /**
+     * Stubs the reference data a share needs, with a result definition carrying a prison prompt, and
+     * returns that definition. The order date should be a random past date, as the other share ITs
+     * use: the processor caches result definitions per reference date, so a date another test already
+     * loaded would not hold the prison definition.
+     */
+    private ResultDefinition givenAPrisonResultDefinition(final LocalDate orderDate) {
+        final ResultDefinition prisonResultDefinition = prisonResultDefinition();
+        setupNowsReferenceData(orderDate);
+        stubGetAllResultDefinitions(orderDate, AllResultDefinitions.allResultDefinitions().setResultDefinitions(singletonList(prisonResultDefinition)));
+        stubReferenceDataForShare(initiateHearingCommand.getHearing());
+        return prisonResultDefinition;
     }
 
-    @Test
-    void anUnknownHearingRecordsNothingAndLeavesTheQueueUsable() throws Exception {
-        final UUID person = randomUUID();
-        final UUID unknownHearingId = randomUUID();
+    /**
+     * Sets the target's result line to a new result with the prison prompt set to the given
+     * establishment, and returns the target.
+     */
+    private static Target withPrisonResult(final Target target, final ResultDefinition prisonResultDefinition, final String prison) {
+        final uk.gov.moj.cpp.hearing.event.nowsdomain.referencedata.resultdefinition.Prompt prisonPrompt = prisonResultDefinition.getPrompts().get(0);
+        final ResultLine resultLine = target.getResultLines().get(0);
+        resultLine.setResultDefinitionId(prisonResultDefinition.getId());
+        resultLine.setPrompts(singletonList(Prompt.prompt()
+                .withId(prisonPrompt.getId())
+                .withLabel(prisonPrompt.getLabel())
+                .withValue(prison)
+                .withPromptRef(PRISON_PROMPT_REFERENCE)
+                .build()));
+        return target;
+    }
 
-        sendRecordCommand(unknownHearingId, DAY_1, establishment(person, "HMP Example"));
+    /**
+     * Shares the given targets' results for the given day, in one share, for the first time.
+     */
+    private void shareDay(final LocalDate hearingDay, final Target... targets) {
+        final ShareDaysResultsCommand shareDaysResultsCommand = basicShareResultsCommandV2Template();
+        shareDaysResultsCommand.setHearingDay(hearingDay);
+        shareResultsPerDayForTheFirstTime(getRequestSpec(), hearingId, shareDaysResultsCommand, asList(targets));
+    }
 
-        // The rejection is a hearing-change-ignored event, not an exception, so a later command
-        // for a real hearing still goes through.
-        sendRecordCommand(DAY_1, establishment(person, "HMP Sample"));
-        awaitRows(person, List.of(row(DAY_1, "HMP Sample"), row(DAY_2, "HMP Sample"), row(DAY_3, "HMP Sample")));
-        assertThat(rowsFor(unknownHearingId, person).isEmpty(), is(true));
+    /**
+     * A result definition with a prison prompt, built as the other share ITs build theirs
+     * (for example {@code CrackedAndIneffectiveHearingIT}), with the prompt's reference set to
+     * {@code prisonOrganisationName}.
+     */
+    private static ResultDefinition prisonResultDefinition() {
+        final UUID resultDefinitionId = randomUUID();
+        return ResultDefinition.resultDefinition()
+                .setId(resultDefinitionId)
+                .setRank(1)
+                .setIsAvailableForCourtExtract(true)
+                .setUserGroups(singletonList(LISTING_OFFICER_USER_GROUP))
+                .setFinancial("N")
+                .setCategory(getCategoryForResultDefinition(resultDefinitionId))
+                .setLabel(STRING.next())
+                .setWelshLabel(STRING.next())
+                // Required when a share has more than one line: the processor orders the lines by short code.
+                .setShortCode(STRING.next())
+                .setPrompts(singletonList(uk.gov.moj.cpp.hearing.event.nowsdomain.referencedata.resultdefinition.Prompt.prompt()
+                        .setId(randomUUID())
+                        .setMandatory(true)
+                        .setLabel(STRING.next())
+                        .setWelshLabel(STRING.next())
+                        .setUserGroups(singletonList(LISTING_OFFICER_USER_GROUP))
+                        .setReference(PRISON_PROMPT_REFERENCE)));
+    }
+
+    /**
+     * The reference-data stubs the results-shared processor needs, as {@code ShareResultsIT} sets them
+     * up for a per-day share.
+     */
+    private void stubReferenceDataForShare(final Hearing hearing) {
+        final CourtCentre courtCentre = hearing.getCourtCentre();
+        hearing.getProsecutionCases().forEach(prosecutionCase -> stubLjaDetails(courtCentre, prosecutionCase.getProsecutionCaseIdentifier().getProsecutionAuthorityId()));
+        ofNullable(hearing.getCourtApplications()).stream().flatMap(Collection::stream).forEach(courtApplication -> {
+            ofNullable(courtApplication.getCourtApplicationCases()).stream().flatMap(Collection::stream)
+                    .forEach(courtApplicationCase -> stubLjaDetails(courtCentre, courtApplicationCase.getProsecutionCaseIdentifier().getProsecutionAuthorityId()));
+            ofNullable(courtApplication.getCourtOrder()).stream().flatMap(courtOrder -> courtOrder.getCourtOrderOffences().stream())
+                    .forEach(courtOrderOffence -> stubLjaDetails(courtCentre, courtOrderOffence.getProsecutionCaseIdentifier().getProsecutionAuthorityId()));
+        });
+        stubCourtRoom(hearing);
     }
 
     private static HearingDay day(final LocalDate date, final int sequence) {
@@ -136,65 +272,5 @@ class HearingDayCustodialEstablishmentIT extends AbstractIT {
                 .withListedDurationMinutes(30)
                 .withListingSequence(sequence)
                 .build();
-    }
-
-    private static JsonObject establishment(final UUID personId, final String establishment) {
-        return createObjectBuilder()
-                .add("personId", personId.toString())
-                .add("establishment", establishment)
-                .build();
-    }
-
-    private static String row(final LocalDate date, final String establishment) {
-        return date + "=" + establishment;
-    }
-
-    private void sendRecordCommand(final LocalDate hearingDay, final JsonObject... establishments) throws JMSException {
-        sendRecordCommand(hearingId, hearingDay, establishments);
-    }
-
-    private void sendRecordCommand(final UUID targetHearingId, final LocalDate hearingDay, final JsonObject... establishments) throws JMSException {
-        final var list = createArrayBuilder();
-        for (final JsonObject establishment : establishments) {
-            list.add(establishment);
-        }
-        final JsonObject payload = createObjectBuilder()
-                .add("hearingId", targetHearingId.toString())
-                .add("hearingDay", hearingDay.toString())
-                .add("establishments", list)
-                .build();
-        final String json = envelopeFrom(metadataWithRandomUUID(COMMAND).withUserId(userId.toString()).build(), payload)
-                .asJsonObject().toString();
-
-        final ActiveMQConnectionFactory factory = new ActiveMQConnectionFactory("tcp://" + HOST + ":61616");
-        try (javax.jms.Connection connection = factory.createConnection();
-             Session session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
-             MessageProducer producer = session.createProducer(new ActiveMQQueue(COMMAND_HANDLER_QUEUE))) {
-            final TextMessage message = session.createTextMessage(json);
-            message.setStringProperty("CPPNAME", COMMAND);
-            producer.send(message);
-        }
-    }
-
-    private void awaitRows(final UUID personId, final List<String> expected) {
-        await().atMost(30, SECONDS).pollInterval(1, SECONDS)
-                .until(() -> rowsFor(hearingId, personId).equals(expected));
-    }
-
-    private List<String> rowsFor(final UUID targetHearingId, final UUID personId) throws SQLException {
-        final List<String> rows = new ArrayList<>();
-        try (Connection connection = testJdbcConnectionProvider.getViewStoreConnection("hearing");
-             PreparedStatement statement = connection.prepareStatement(
-                     "SELECT hearing_date, establishment FROM ha_hearing_day_custodial_establishment "
-                             + "WHERE hearing_id = ? AND person_id = ? ORDER BY hearing_date")) {
-            statement.setObject(1, targetHearingId);
-            statement.setObject(2, personId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    rows.add(resultSet.getDate("hearing_date").toLocalDate() + "=" + resultSet.getString("establishment"));
-                }
-            }
-        }
-        return rows;
     }
 }
