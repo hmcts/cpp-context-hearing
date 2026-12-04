@@ -200,10 +200,7 @@ public class VerdictDelegate implements Serializable {
      * from an associated hearing.
      */
     private boolean replacesReopenClonedConvictionDate(final boolean enteredAtThisHearing, final UUID offenceId, final UUID courtApplicationId) {
-        if (!enteredAtThisHearing || offenceId == null || courtApplicationId == null) {
-            return false;
-        }
-        return ofNullable(this.momento.getHearing().getCourtApplications()).orElse(emptyList()).stream()
+        return enteredAtThisHearing && ofNullable(this.momento.getHearing().getCourtApplications()).orElse(emptyList()).stream()
                 .filter(ca -> ca.getId().equals(courtApplicationId))
                 .filter(ApplicationClonedValues::isReopenApplication)
                 .anyMatch(ca -> momento.getApplicationOffenceValueHistory().cloned(ca.getId(), offenceId).isPresent()

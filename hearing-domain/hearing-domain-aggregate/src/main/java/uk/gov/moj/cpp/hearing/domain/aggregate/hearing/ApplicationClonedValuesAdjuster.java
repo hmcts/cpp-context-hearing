@@ -3,7 +3,6 @@ package uk.gov.moj.cpp.hearing.domain.aggregate.hearing;
 import static java.util.Collections.emptyList;
 import static java.util.Comparator.nullsFirst;
 import static java.util.Objects.isNull;
-import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 import static java.util.UUID.fromString;
 import static java.util.stream.Collectors.toList;
@@ -92,7 +91,7 @@ class ApplicationClonedValuesAdjuster {
                     if (!isStatDecApplication(courtApplication)) {
                         return courtApplication;
                     }
-                    return latestAdjustingResult(courtApplication, hearingDay, resultLines)
+                    return latestAdjustingResult(courtApplication.getId(), hearingDay, resultLines)
                             .map(adjustingResult -> {
                                 final Adjusted adjusted = adjust(hearingId, hearingDay, sharedTime, courtApplication, adjustingResult);
                                 adjusted.event.ifPresent(events::add);
@@ -178,9 +177,9 @@ class ApplicationClonedValuesAdjuster {
      * share has no history yet: it arrived with the values it holds now ({@code previous}).
      */
     private ApplicationOffenceValues adjustedValues(final UUID hearingId, final CourtApplication courtApplication, final UUID offenceId,
-                                                    final ApplicationOffenceValues previous, final ApplicationResult decidingResult) {
+                                                    final ApplicationOffenceValues previous, final ApplicationResult adjustingResult) {
         final ApplicationOffenceValueHistory history = momento.getApplicationOffenceValueHistory();
-        if (!decidingResult.isGranted()) {
+        if (!adjustingResult.isGranted()) {
             return history.cloned(courtApplication.getId(), offenceId).orElse(previous);
         }
         final ApplicationOffenceValues entered = history.entered(courtApplication.getId(), offenceId).orElse(previous);
@@ -209,9 +208,8 @@ class ApplicationClonedValuesAdjuster {
      * (RFSD, DISM, WDRN), so an amended result replaces the earlier one: from the lines being shared, otherwise from
      * the most recent other hearing day's saved results. Any other result leaves the values alone.
      */
-    private Optional<ApplicationResult> latestAdjustingResult(final CourtApplication courtApplication, final LocalDate hearingDay,
+    private Optional<ApplicationResult> latestAdjustingResult(final UUID applicationId, final LocalDate hearingDay,
                                                               final List<SharedResultsCommandResultLineV2> resultLines) {
-        final UUID applicationId = courtApplication.getId();
         final Optional<ApplicationResult> sharedNow = latest(resultLines.stream()
                 .filter(line -> applicationId.equals(line.getApplicationId()) && isNull(line.getOffenceId()) && !line.getIsDeleted())
                 .map(line -> new ApplicationResult(line.getResultDefinitionId(), line.getAmendmentDate(), hearingDay)));
@@ -225,18 +223,17 @@ class ApplicationClonedValuesAdjuster {
         return momento.getMultiDaySavedTargets().entrySet().stream()
                 .filter(day -> !day.getKey().equals(hearingDay))
                 .sorted(Map.Entry.<LocalDate, Map<UUID, Target2>>comparingByKey().reversed())
-                .map(day -> latest(savedResults(applicationId, day.getKey(), day.getValue())))
+                .map(day -> latest(savedApplicationResults(applicationId, day.getKey(), day.getValue())))
                 .flatMap(Optional::stream)
                 .findFirst();
     }
 
-    private static Stream<ApplicationResult> savedResults(final UUID applicationId, final LocalDate hearingDay, final Map<UUID, Target2> targets) {
+    private static Stream<ApplicationResult> savedApplicationResults(final UUID applicationId, final LocalDate hearingDay, final Map<UUID, Target2> targets) {
         return targets.values().stream()
                 .map(Target2::getResultLines)
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
-                .filter(line -> applicationId.equals(line.getApplicationId()) && isNull(line.getOffenceId())
-                        && !Boolean.TRUE.equals(line.getIsDeleted()))
+                .filter(line -> applicationId.equals(line.getApplicationId()) && isNull(line.getOffenceId()) && !Boolean.TRUE.equals(line.getIsDeleted()))
                 .map(line -> new ApplicationResult(line.getResultDefinitionId(), line.getAmendmentDate(), hearingDay));
     }
 
