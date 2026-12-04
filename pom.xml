@@ -26,12 +26,12 @@
         <commons.fileupload.version>1.3.3</commons.fileupload.version>
         <authorisation.service.version>0.1.96</authorisation.service.version>
         <coredomain.version>25.104.4</coredomain.version>
-        <referencedata.version>17.104.140</referencedata.version>
+        <referencedata.version>17.104.149</referencedata.version>
         <material.version>17.0.85</material.version>
         <results.version>17.104.120</results.version>
         <notification.notify.version>17.104.46</notification.notify.version>
         <stagingenforcement.version>17.104.88</stagingenforcement.version>
-        <progression.version>17.104.299</progression.version>
+        <progression.version>17.104.313</progression.version>
         <jaxb.version>2.2.11</jaxb.version>
         <jaxb.runtime.version>4.0.5</jaxb.runtime.version>
         <jakarta.xml.bind-api.raml.version>2.3.2</jakarta.xml.bind-api.raml.version>
@@ -39,10 +39,10 @@
         <sardine.version>5.7</sardine.version>
         <maven.cucumber.reporting.plugin.version>2.0.0</maven.cucumber.reporting.plugin.version>
         <domain.test.dsl.version>0.2.0</domain.test.dsl.version>
-        <usersgroups.version>17.104.50</usersgroups.version>
+        <usersgroups.version>25.104.52</usersgroups.version>
         <lettuce.core.version>5.2.1.RELEASE</lettuce.core.version>
         <systemdocgenerator.version>17.104.122</systemdocgenerator.version>
-        <results-validator-api-spec.version>26.25</results-validator-api-spec.version>
+        <results-validator-api-spec.version>26.32</results-validator-api-spec.version>
         <openapi-generator-maven-plugin.version>7.23.0</openapi-generator-maven-plugin.version>
         <access.control.common.providers.version>25.104.0</access.control.common.providers.version>
 

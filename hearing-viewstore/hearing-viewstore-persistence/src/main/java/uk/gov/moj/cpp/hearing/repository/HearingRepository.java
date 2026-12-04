@@ -1,6 +1,7 @@
 package uk.gov.moj.cpp.hearing.repository;
 
 import uk.gov.justice.core.courts.JurisdictionType;
+import uk.gov.moj.cpp.hearing.dto.HearingCaseForDayRow;
 import uk.gov.moj.cpp.hearing.persist.entity.application.ApplicationDraftResult;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.CourtCentre;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
@@ -23,6 +24,21 @@ public class HearingRepository {
 
     @PersistenceContext(unitName = "hearing-persistence-unit")
     EntityManager entityManager;
+
+    // every column is aliased: Hibernate rejects duplicate column names (h.id / c.id) in native query results.
+    // uuid columns are cast to varchar so they come back as the hyphenated string on both Postgres and H2.
+    private static final String HEARING_CASES_FOR_DAY = "SELECT distinct cast(h.id as varchar) as hearing_id, " +
+            "cast(h.court_centre_id as varchar) as court_centre_id, cast(h.room_id as varchar) as court_room_id, " +
+            "h.is_group_proceedings as is_group_proceedings, cast(c.id as varchar) as case_id, " +
+            "c.is_group_master as is_group_master, c.is_group_member as is_group_member " +
+            "FROM ha_hearing_day d " +
+            "JOIN ha_hearing h on h.id = d.hearing_id " +
+            "JOIN ha_case c on c.hearing_id = h.id " +
+            "WHERE d.date = :date " +
+            "AND coalesce(d.is_cancelled,false) != true " +
+            "AND coalesce(h.is_box_hearing,false) != true " +
+            "AND coalesce(h.is_vacated_trial,false) != true " +
+            "AND coalesce(c.case_status,'') != 'EJECTED'";
 
     public Hearing findBy(final UUID id) {
         return entityManager.find(Hearing.class, id);
@@ -314,5 +330,35 @@ public class HearingRepository {
                 .setParameter("caseIds", caseIds)
                 .setParameter("date", date)
                 .getResultList();
+    }
+
+    /**
+     * Projection query for hearing.get.hearing-cases-for-day: returns one row per (hearing, case) sitting on the
+     * given date in a single round trip, without loading Hearing entities and their EAGER/lazy collections.
+     */
+    @SuppressWarnings("unchecked")
+    public List<HearingCaseForDayRow> findHearingCaseRowsForDay(final LocalDate date) {
+        final List<Object[]> rows = entityManager
+                .createNativeQuery(HEARING_CASES_FOR_DAY)
+                .setParameter("date", date)
+                .getResultList();
+
+        return rows.stream()
+                .map(row -> new HearingCaseForDayRow(
+                        toUuid(row[0]),
+                        toUuid(row[1]),
+                        toUuid(row[2]),
+                        (Boolean) row[3],
+                        toUuid(row[4]),
+                        (Boolean) row[5],
+                        (Boolean) row[6]))
+                .toList();
+    }
+
+    private static UUID toUuid(final Object value) {
+        if (value == null || value instanceof UUID) {
+            return (UUID) value;
+        }
+        return UUID.fromString(value.toString());
     }
 }
