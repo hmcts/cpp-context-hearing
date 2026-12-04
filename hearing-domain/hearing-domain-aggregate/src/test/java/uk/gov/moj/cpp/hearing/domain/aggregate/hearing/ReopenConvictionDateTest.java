@@ -30,11 +30,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  * from the case to the hearing date. The rule is REOPEN only, not STAT DEC. Each case runs for an individual and a
  * company subject.
  */
-class InheritedConvictionDateTest {
+class ReopenConvictionDateTest {
 
-    @ParameterizedTest(name = "guilty verdict on a STAT DEC ({0}) inherited conviction date is not re-dated")
+    @ParameterizedTest(name = "guilty verdict on a STAT DEC ({0}) cloned conviction date is not re-dated")
     @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
-    void guiltyVerdictOnAStatDecInheritedConvictionDateDoesNotReDateIt(final String applicationType) {
+    void guiltyVerdictOnAStatDecClonedConvictionDateDoesNotReDateIt(final String applicationType) {
         // the rule is REOPEN only
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(applicationType, SubjectType.INDIVIDUAL, 1).initiate();
 
@@ -59,9 +59,9 @@ class InheritedConvictionDateTest {
         assertThat(shared.getConvictionDate(), is(fixture.hearingDate()));
     }
 
-    @ParameterizedTest(name = "guilty verdict re-dates the inherited conviction date of only that offence - {0}")
+    @ParameterizedTest(name = "guilty verdict re-dates the cloned conviction date of only that offence - {0}")
     @EnumSource(SubjectType.class)
-    void guiltyVerdictOnInheritedValuesSetsConvictionDateOfOnlyThatOffence(final SubjectType subject) {
+    void guiltyVerdictOnClonedValuesSetsConvictionDateOfOnlyThatOffence(final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 2).initiate();
 
         final List<ConvictionDateAdded> added = ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class);
@@ -91,7 +91,7 @@ class InheritedConvictionDateTest {
     }
 
     @Test
-    void verdictPassedOnFromAnAssociatedHearingDoesNotReDateTheInheritedConvictionDate() {
+    void verdictPassedOnFromAnAssociatedHearingDoesNotReDateTheClonedConvictionDate() {
         // the legal adviser enters the verdict at this hearing (hearing.update-verdict); a verdict
         // passed on from an associated hearing is not that
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1).initiate();

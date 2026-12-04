@@ -175,7 +175,7 @@ public class VerdictDelegate implements Serializable {
 
             if (isGuiltyVerdict(verdict.getVerdictType())) {
                 if (!convictionDateAlreadySetForOffence
-                        || replacesInheritedConvictionDate(enteredAtThisHearing, offenceId, courtApplicationId)) {
+                        || replacesReopenClonedConvictionDate(enteredAtThisHearing, offenceId, courtApplicationId)) {
                     events.add(convictionDateAdded()
                             .setCaseId(prosecutionCaseId)
                             .setHearingId(hearingId)
@@ -199,7 +199,7 @@ public class VerdictDelegate implements Serializable {
      * and no conviction date has been added or removed at this hearing since. Not applied to a verdict passed on
      * from an associated hearing.
      */
-    private boolean replacesInheritedConvictionDate(final boolean enteredAtThisHearing, final UUID offenceId, final UUID courtApplicationId) {
+    private boolean replacesReopenClonedConvictionDate(final boolean enteredAtThisHearing, final UUID offenceId, final UUID courtApplicationId) {
         if (!enteredAtThisHearing || offenceId == null || courtApplicationId == null) {
             return false;
         }
