@@ -78,6 +78,7 @@ import uk.gov.moj.cpp.hearing.domain.event.ProsecutionCounselAdded;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ResultsValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.SessionAvailabilityValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ValidationRequestMapper;
+import uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator;
 import uk.gov.moj.cpp.hearing.domain.event.result.DraftResultSaved;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsShared;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsValidationFailed;
@@ -89,6 +90,7 @@ import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -141,6 +143,8 @@ public class ShareResultsCommandHandlerTest {
     private ValidationRequestMapper validationRequestMapper;
     @Mock
     private SessionAvailabilityValidator sessionAvailabilityValidator;
+    @Mock
+    private WeekCommencingBookingValidator weekCommencingBookingValidator;
     @Spy
     private JsonObjectToObjectConverter jsonObjectToObjectConverter;
     @Spy
@@ -571,7 +575,9 @@ public class ShareResultsCommandHandlerTest {
                 .hearingId(command.getHearingId().toString())
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(new ValidationErrors(), Map.of()));
+        when(weekCommencingBookingValidator.validate(any(), any(), any())).thenReturn(new ValidationErrors());
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(clock.now()).thenReturn(sharedTime);
 
@@ -598,7 +604,9 @@ public class ShareResultsCommandHandlerTest {
                 .hearingId(command.getHearingId().toString())
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(new ValidationErrors(), Map.of()));
+        when(weekCommencingBookingValidator.validate(any(), any(), any())).thenReturn(new ValidationErrors());
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
         final ValidationIssue error = new ValidationIssue()
                 .ruleId("RULE1")
@@ -656,7 +664,9 @@ public class ShareResultsCommandHandlerTest {
                 .hearingId(command.getHearingId().toString())
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(new ValidationErrors(), Map.of()));
+        when(weekCommencingBookingValidator.validate(any(), any(), any())).thenReturn(new ValidationErrors());
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(false));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(false);
         when(clock.now()).thenReturn(sharedTime);
@@ -683,7 +693,8 @@ public class ShareResultsCommandHandlerTest {
                 .isValid(true)
                 .rulesEvaluated(List.of())
                 .errors(new ValidationErrors().errorMessages(List.of()).validationIssues(List.of())));
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(sessionNotHeld("off-1"), Map.of()));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
@@ -710,7 +721,8 @@ public class ShareResultsCommandHandlerTest {
                 .isValid(false)
                 .rulesEvaluated(List.of("RULE1"))
                 .errors(new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(validatorIssue))));
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(sessionNotHeld("off-1"), Map.of()));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
@@ -728,7 +740,8 @@ public class ShareResultsCommandHandlerTest {
         final ShareDaysResultsCommand command = shareDaysCommand();
         givenTheHearing();
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(sessionNotHeld("off-1"), Map.of()));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(false);
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
@@ -753,7 +766,8 @@ public class ShareResultsCommandHandlerTest {
                 .isValid(false)
                 .rulesEvaluated(List.of("RULE1"))
                 .errors(new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(validatorIssue))));
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(sessionNotHeld("off-1"), Map.of()));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(false);
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));

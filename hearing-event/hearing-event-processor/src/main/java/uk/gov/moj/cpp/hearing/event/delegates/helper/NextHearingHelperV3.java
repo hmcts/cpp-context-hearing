@@ -230,7 +230,11 @@ public class NextHearingHelperV3 {
             populateFirstReviewHearingPrompts(context, resultLines, resultLine, prompts, promptsMap, builder, courtCentreOrgOptional, resultDefinitions);
             builder.withApplicationTypeCode(resultDefinition.getTriggeredApplicationCode());
         } else {
-            populateListedStartDateTime(builder, promptsMap, courtCentreOrgOptional);
+            if (promptsMap.containsKey(weekCommencing)) {
+                LOGGER.warn("Week-commencing next hearing: skipping populateListedStartDateTime to avoid treating hearing as fixed-date");
+            } else {
+                populateListedStartDateTime(builder, promptsMap, courtCentreOrgOptional);
+            }
             populateEstimatedDuration(builder, promptsMap);
             populateHearingType(builder, context, promptsMap);
             populateAdjournmentReasons(builder, context, resultLines, resultLine);
@@ -495,7 +499,7 @@ public class NextHearingHelperV3 {
 
     private void populateWeekCommencingDate(final NextHearing.Builder builder, final Map<NextHearingPromptReference, JudicialResultPrompt> promptsMap) {
         final String promptValue = getPromptValue(promptsMap, weekCommencing);
-        builder.withWeekCommencingDate(nonNull(promptValue) ? LocalDate.parse(promptValue, DateTimeFormatter.ofPattern(PublishResultUtil.OUTGOING_PROMPT_DATE_FORMAT)) : null);
+        builder.withWeekCommencingDate(nonNull(promptValue) ? LocalDate.parse(promptValue, DateTimeFormatter.ofPattern(DATE_FORMATS_WITHOUT_TIME)) : null);
     }
 
     private void populateHearingType(final NextHearing.Builder builder,

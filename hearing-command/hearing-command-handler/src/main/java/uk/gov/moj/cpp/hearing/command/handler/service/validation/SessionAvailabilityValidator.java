@@ -14,6 +14,7 @@ import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -88,23 +89,7 @@ public class SessionAvailabilityValidator {
      *         when every session is held or no line carries a booking
      */
     public ValidationErrors validate(final List<SharedResultsCommandResultLineV2> resultLines, final Hearing hearing) {
-        final Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking = linesByBooking(resultLines);
-        if (linesByBooking.isEmpty()) {
-            return new ValidationErrors();
-        }
-
-        final Map<String, JsonNode> answers = askCourtscheduler(linesByBooking.keySet());
-        final Map<String, String> blocked = new LinkedHashMap<>();
-        linesByBooking.keySet().forEach(bookingId -> {
-            final String message = messageFor(answers == null ? null : answers.get(bookingId));
-            if (message != null) {
-                blocked.put(bookingId, message);
-            }
-        });
-        if (!blocked.isEmpty()) {
-            LOGGER.info("Share blocked: sessions not available for bookings {}", blocked.keySet());
-        }
-        return toValidationErrors(linesByBooking, blocked, offenceTitles(hearing));
+        return validateWithStatuses(resultLines, hearing).errors();
     }
 
     private static Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking(final List<SharedResultsCommandResultLineV2> resultLines) {
@@ -262,5 +247,51 @@ public class SessionAvailabilityValidator {
     public static boolean isEmpty(final ValidationErrors errors) {
         return (errors.getValidationIssues() == null || errors.getValidationIssues().isEmpty())
                 && (errors.getErrorMessages() == null || errors.getErrorMessages().isEmpty());
+    }
+
+    /**
+     * Combined result: validation errors (same as {@link #validate}) plus the per-booking status
+     * from the {@code /unconfirmedBooking/status} answer, keyed by booking id. Used by
+     * {@link WeekCommencingBookingValidator} to skip bookings that are already SHARED, UNLISTED or
+     * SURPLUS so it does not wrongly block a re-share.
+     */
+    public record SessionAvailabilityResult(ValidationErrors errors, Map<String, String> bookingStatuses) {}
+
+    /**
+     * Like {@link #validate} but also returns the raw booking statuses received from courtscheduler,
+     * so callers that need the status map (e.g. the week-commencing check) avoid a second HTTP call.
+     */
+    public SessionAvailabilityResult validateWithStatuses(
+            final List<SharedResultsCommandResultLineV2> resultLines, final Hearing hearing) {
+        final Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking = linesByBooking(resultLines);
+        if (linesByBooking.isEmpty()) {
+            return new SessionAvailabilityResult(new ValidationErrors(), Map.of());
+        }
+
+        final Map<String, JsonNode> answers = askCourtscheduler(linesByBooking.keySet());
+
+        final Map<String, String> bookingStatuses = new HashMap<>();
+        if (answers != null) {
+            answers.forEach((bookingId, answer) -> {
+                final String status = answer.path("status").asText(null);
+                if (status != null) {
+                    bookingStatuses.put(bookingId, status);
+                }
+            });
+        }
+
+        final Map<String, String> blocked = new LinkedHashMap<>();
+        linesByBooking.keySet().forEach(bookingId -> {
+            final String message = messageFor(answers == null ? null : answers.get(bookingId));
+            if (message != null) {
+                blocked.put(bookingId, message);
+            }
+        });
+        if (!blocked.isEmpty()) {
+            LOGGER.info("Share blocked: sessions not available for bookings {}", blocked.keySet());
+        }
+        return new SessionAvailabilityResult(
+                toValidationErrors(linesByBooking, blocked, offenceTitles(hearing)),
+                Collections.unmodifiableMap(bookingStatuses));
     }
 }

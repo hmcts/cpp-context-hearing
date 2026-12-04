@@ -90,4 +90,54 @@ public class CourtSchedulerStub {
                 .flatMap(request -> JsonPath.from(request.getBodyAsString()).<String>getList("bookingIds").stream())
                 .collect(Collectors.toList());
     }
+
+    /**
+     * courtscheduler's answer to GET /unconfirmedBooking?bookingIds=... carrying a single slot for
+     * this booking on the given session date, in the shape WeekCommencingBookingValidator expects.
+     */
+    public static void stubGetUnconfirmedBooking(final String bookingId, final String sessionDate) {
+        stubFor(get(urlPathEqualTo(COURT_SCHEDULER_BASE_URL + UNCONFIRMED_BOOKING))
+                .withQueryParam("bookingIds", containing(bookingId))
+                .willReturn(aResponse().withStatus(OK.getStatusCode())
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(format(
+                                "{\"provisionalSlots\":[{\"bookingId\":\"%s\",\"courtScheduleId\":\"cs-1\",\"sessionDate\":\"%s\"}]}",
+                                bookingId, sessionDate))));
+    }
+
+    /** Two slots for the same booking — triggers WC_ONE_SESSION (R1). */
+    public static void stubGetUnconfirmedBookingWithMultipleSlots(final String bookingId, final String sessionDate) {
+        stubFor(get(urlPathEqualTo(COURT_SCHEDULER_BASE_URL + UNCONFIRMED_BOOKING))
+                .withQueryParam("bookingIds", containing(bookingId))
+                .willReturn(aResponse().withStatus(OK.getStatusCode())
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(format(
+                                "{\"provisionalSlots\":[" +
+                                "{\"bookingId\":\"%s\",\"courtScheduleId\":\"cs-a\",\"sessionDate\":\"%s\"}," +
+                                "{\"bookingId\":\"%s\",\"courtScheduleId\":\"cs-b\",\"sessionDate\":\"%s\"}" +
+                                "]}",
+                                bookingId, sessionDate, bookingId, sessionDate))));
+    }
+
+    /** courtscheduler failing the GET /unconfirmedBooking call — triggers WC_LOOKUP_FAILED (fail-closed). */
+    public static void stubGetUnconfirmedBookingFails(final String bookingId) {
+        stubFor(get(urlPathEqualTo(COURT_SCHEDULER_BASE_URL + UNCONFIRMED_BOOKING))
+                .withQueryParam("bookingIds", containing(bookingId))
+                .willReturn(aResponse().withStatus(503)));
+    }
+
+    /** courtscheduler returning an empty slot list — triggers WC_LOOKUP_FAILED (fail-closed). */
+    public static void stubGetUnconfirmedBookingEmpty(final String bookingId) {
+        stubFor(get(urlPathEqualTo(COURT_SCHEDULER_BASE_URL + UNCONFIRMED_BOOKING))
+                .withQueryParam("bookingIds", containing(bookingId))
+                .willReturn(aResponse().withStatus(OK.getStatusCode())
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"provisionalSlots\":[]}")));
+    }
+
+    /** True if GET /unconfirmedBooking was called with this booking id in the query string. */
+    public static boolean getUnconfirmedBookingWasCalledFor(final String bookingId) {
+        return !findAll(getRequestedFor(urlPathEqualTo(COURT_SCHEDULER_BASE_URL + UNCONFIRMED_BOOKING))
+                .withQueryParam("bookingIds", containing(bookingId))).isEmpty();
+    }
 }

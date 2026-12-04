@@ -23,7 +23,9 @@ import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static uk.gov.moj.cpp.hearing.domain.event.ReleaseProvisionalHearingSlots.Reason.DROPPED_FROM_DRAFT;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.fail;
@@ -138,6 +140,7 @@ import uk.gov.moj.cpp.hearing.domain.event.ReusableInfoSaved;
 import uk.gov.moj.cpp.hearing.domain.event.ApplicationFinalisedOnTargetUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.VerdictUpsert;
 import uk.gov.moj.cpp.hearing.domain.event.WitnessAddedToHearing;
+import uk.gov.moj.cpp.hearing.domain.event.ReleaseProvisionalHearingSlots;
 import uk.gov.moj.cpp.hearing.domain.event.result.ApprovalRequested;
 import uk.gov.moj.cpp.hearing.domain.event.result.ApprovalRequestedV2;
 import uk.gov.moj.cpp.hearing.domain.event.result.DraftResultDeletedV2;
@@ -4542,6 +4545,100 @@ public class HearingAggregateTest {
         assertThat(draftResultSavedV2.getHearingId(), is(hearingId));
     }
 
+    // ── D1 ────────────────────────────────────────────────────────────────────
+    // Week-commencing booking on a draft line; clerk removes the line on the
+    // next save.  The aggregate must emit ReleaseProvisionalHearingSlots so the
+    // unconfirmed hold is given back to courtscheduler.
+    @Test
+    void shouldReleaseBookingWhenWcLineIsDroppedFromDraft() {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final UUID hearingId = hearing.getId();
+        final LocalDate hearingDay = LocalDate.now();
+        final UUID userId = randomUUID();
+        final String bookingId = randomUUID().toString();
+        hearingAggregate.apply(new HearingInitiated(hearing));
+
+        // First save: NHCCS line carrying the week-commencing bookingReference.
+        hearingAggregate.saveDraftResultV2(userId, buildDraftWithBooking(randomUUID().toString(), bookingId),
+                hearingId, hearingDay, 1, emptyMap(), null)
+                .collect(toList()); // consume to apply DraftResultSavedV2 → state updated
+
+        // Second save: no draft (line dropped) → bookingId disappears from tracked references.
+        final List<Object> events = hearingAggregate
+                .saveDraftResultV2(userId, null, hearingId, hearingDay, 2, emptyMap(), null)
+                .collect(toList());
+
+        final List<ReleaseProvisionalHearingSlots> released = events.stream()
+                .filter(ReleaseProvisionalHearingSlots.class::isInstance)
+                .map(ReleaseProvisionalHearingSlots.class::cast)
+                .collect(toList());
+        assertThat(released, hasSize(1));
+        assertThat(released.get(0).getHearingId(), is(hearingId));
+        assertThat(released.get(0).getBookingIds(), hasItem(bookingId));
+        assertThat(released.get(0).getReason(), is(DROPPED_FROM_DRAFT));
+    }
+
+    // ── D2 ────────────────────────────────────────────────────────────────────
+    // Clerk switches an NHCCS line from fixed-date to week-commencing (or vice
+    // versa) but keeps the same bookingId.  The hold must NOT be released because
+    // the booking is still in use; only the prompt type changed.
+    @Test
+    void shouldNotReleaseBookingWhenSameBookingIdRetainedAcrossDateTypeChange() {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final UUID hearingId = hearing.getId();
+        final LocalDate hearingDay = LocalDate.now();
+        final UUID userId = randomUUID();
+        final String bookingId = randomUUID().toString();
+        hearingAggregate.apply(new HearingInitiated(hearing));
+
+        // First save: fixed-date line with bookingReference.
+        hearingAggregate.saveDraftResultV2(userId, buildDraftWithBooking(randomUUID().toString(), bookingId),
+                hearingId, hearingDay, 1, emptyMap(), null)
+                .collect(toList());
+
+        // Second save: week-commencing line with the identical bookingId.
+        final List<Object> events = hearingAggregate
+                .saveDraftResultV2(userId, buildDraftWithBooking(randomUUID().toString(), bookingId),
+                        hearingId, hearingDay, 2, emptyMap(), null)
+                .collect(toList());
+
+        assertThat(events.stream().anyMatch(ReleaseProvisionalHearingSlots.class::isInstance), is(false));
+    }
+
+    // ── D3 ────────────────────────────────────────────────────────────────────
+    // Two offence lines share one bookingId (copied result).  Removing one line
+    // must NOT release the hold because the other line still carries the reference.
+    @Test
+    void shouldNotReleaseBookingWhenRemovedFromOneOffenceButAnotherStillCarriesIt() {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final UUID hearingId = hearing.getId();
+        final LocalDate hearingDay = LocalDate.now();
+        final UUID userId = randomUUID();
+        final String bookingId = randomUUID().toString();
+        hearingAggregate.apply(new HearingInitiated(hearing));
+
+        // First save: two offence lines both referencing the same bookingId.
+        final JsonObject draftWithTwoLines = createObjectBuilder()
+                .add("resultLines", createArrayBuilder()
+                        .add(buildLineWithBooking(randomUUID().toString(), bookingId))
+                        .add(buildLineWithBooking(randomUUID().toString(), bookingId))
+                        .build())
+                .build();
+        hearingAggregate.saveDraftResultV2(userId, draftWithTwoLines, hearingId, hearingDay, 1, emptyMap(), null)
+                .collect(toList());
+
+        // Second save: first offence dropped; second offence still holds the bookingId.
+        final List<Object> events = hearingAggregate
+                .saveDraftResultV2(userId, buildDraftWithBooking(randomUUID().toString(), bookingId),
+                        hearingId, hearingDay, 2, emptyMap(), null)
+                .collect(toList());
+
+        assertThat(events.stream().anyMatch(ReleaseProvisionalHearingSlots.class::isInstance), is(false));
+    }
+
     @Test
     public void shouldReturnErrorEventWhenSavingDraftResultsV2WithAllOffencesAlreadySharedAndHearingInSharedState() {
 
@@ -5627,5 +5724,25 @@ public class HearingAggregateTest {
 
     private static void checkHearingEventIgnored(final List<Object> events) {
         assertThat(events, is(empty()));
+    }
+
+    private static JsonObject buildDraftWithBooking(final String offenceId, final String bookingId) {
+        return createObjectBuilder()
+                .add("resultLines", createArrayBuilder()
+                        .add(buildLineWithBooking(offenceId, bookingId))
+                        .build())
+                .build();
+    }
+
+    private static JsonObject buildLineWithBooking(final String offenceId, final String bookingId) {
+        return createObjectBuilder()
+                .add("offenceId", offenceId)
+                .add("resultPrompts", createArrayBuilder()
+                        .add(createObjectBuilder()
+                                .add("promptRef", "bookingReference")
+                                .add("value", bookingId)
+                                .build())
+                        .build())
+                .build();
     }
 }
