@@ -87,7 +87,7 @@ All request/response bodies use vendor media types: `application/vnd.hearing.<na
 | `POST /hearings` | `hearing.initiate`, `hearing.generate-nows`, `hearing.update-defendant-attendance-on-hearing-day` |
 | `POST /hearings/{hearingId}` | `hearing.add/remove/update-prosecution-counsel`, `hearing.add/remove/update-defence-counsel`, `hearing.update-plea`, `hearing.update-verdict`, `hearing.save-draft-result`, `hearing.save-multiple-draft-results`, `hearing.amend`, `hearing.mark-as-duplicate`, `hearing.change-hearing-detail`, `hearing.set-trial-type`, `hearing.add-witness`, `hearing.youth-court-defendants`, `hearing.unlock-hearing`, `hearing.replicate-shared-results`, and 30+ more |
 | `POST /hearings/{hearingId}/{hearingDay}` | `hearing.share-days-results`, `hearing.save-days-draft-result`, `hearing.save-draft-result-v2`, `hearing.delete-draft-result-v2` |
-| `POST /hearings/{hearingId}/hearing-slots` | `hearing.book-provisional-hearing-slots` |
+| `POST /hearings/{hearingId}/hearing-slots` | `hearing.book-unconfirmed-hearing-slots` |
 | `POST /hearings/{hearingId}/share-results` | `hearing.share-results`, `hearing.share-results-v2` |
 | `POST /hearings/{hearingId}/event` | `hearing.log-hearing-event` |
 | `POST /hearings/{hearingId}/events` | `hearing.update-hearing-events` |
@@ -196,7 +196,7 @@ cd hearing-performance-test && mvn jmeter:gui -Pscheduling-performance-test    #
 ## CI/CD
 
 - **Pipeline**: `azure-pipelines.yaml` → Azure DevOps pipeline (ADO Pipeline 460)
-- **Agent pool**: `MDV-ADO-AGENT-AKS-01` (CentOS 8, Java 17)
+- **Agent pool**: `MDV-ADO-AGENT-AKS-01` (Ubuntu 24, Java 17; demand `ubuntu24-j17`)
 - **PR check**: `context-verify` stage
 - **Main branch**: `context-validation` + integration tests
 - **Static analysis**: SonarQube (`sonar.projectKey=uk.gov.moj.cpp.hearing:hearing-parent`)
@@ -226,7 +226,7 @@ cd hearing-performance-test && mvn jmeter:gui -Pscheduling-performance-test    #
 | `referencedata` | `17.103.131` |
 | `material` | `17.0.57` |
 | `results` | `17.0.58` |
-| `progression` | `17.0.249` |
+| `progression` | `17.104.306` |
 | `usersgroups` | `17.104.46` |
 | `stagingenforcement` | `17.103.77` |
 | `junit-dataprovider` | `1.13.1` |

@@ -6,6 +6,7 @@ import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
+import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.apache.commons.io.FileUtils.readLines;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -22,9 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.getString;
 
 import uk.gov.justice.core.courts.CrackedIneffectiveTrial;
@@ -65,7 +64,6 @@ import uk.gov.moj.cpp.hearing.query.view.response.TimelineHearingSummary;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.GetShareResultsV2Response;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDetailsResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.NowListResponse;
-import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.OffenceBailStatusResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.ProsecutionCaseResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.TargetListResponse;
 import uk.gov.moj.cpp.hearing.query.view.response.PtphDetailResponse;
@@ -162,9 +160,6 @@ public class HearingQueryApiTest {
 
     @Mock
     private Envelope<ProsecutionCaseResponse> mockGetProsecutionCaseEnvelope;
-
-    @Mock
-    private Envelope<OffenceBailStatusResponse> mockOffenceBailStatusResponseEnvelope;
 
     @Mock
     private JsonEnvelope mockJsonEnvelope;
@@ -453,25 +448,6 @@ public class HearingQueryApiTest {
         final JsonEnvelope result = hearingQueryApi.getProsecutionCaseForHearing(query);
 
         assertThat(result, is(query));
-    }
-
-    @Test
-    public void shouldGetOffenceBailStatusForDefendant() {
-        final String defendantId = "ebdaeb99-8952-4c07-99c4-d27c39d3e63a";
-
-        when(hearingQueryView.getOffenceBailStatusForDefendant(any(JsonEnvelope.class))).thenReturn(mockOffenceBailStatusResponseEnvelope);
-        when(mockEnvelopePayloadTypeConverter.convert(any(), any(Class.class))).thenReturn(mockJsonValueEnvelope);
-        when(mockJsonEnvelopeRepacker.repack(mockJsonValueEnvelope)).thenReturn(mockJsonEnvelope);
-
-        final JsonEnvelope query = EnvelopeFactory.createEnvelope("hearing.offence-bail-status-for-defendant", createObjectBuilder()
-                .add("defendantId", defendantId)
-                .build());
-
-        final JsonEnvelope result = hearingQueryApi.getOffenceBailStatusForDefendant(query);
-
-        verify(hearingQueryView).getOffenceBailStatusForDefendant(query);
-        verifyNoInteractions(piEventMapperCache);
-        assertThat(result, is(mockJsonEnvelope));
     }
 
     @Test
