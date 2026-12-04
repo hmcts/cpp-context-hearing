@@ -22,7 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Writes the plea, verdict and conviction date a share cleared or restored on a STAT DEC or REOPEN
+ * Writes the plea, verdict and conviction date a share cleared or restored on a STAT DEC
  * application's offences into the hearing's court applications, so hearing.get.hearing shows what was shared.
  * An absent value clears the field.
  */

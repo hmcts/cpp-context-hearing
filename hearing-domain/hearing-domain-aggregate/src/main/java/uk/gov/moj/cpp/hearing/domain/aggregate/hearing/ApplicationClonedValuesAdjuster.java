@@ -41,8 +41,7 @@ import java.util.stream.Stream;
 
 /**
  * Clears (granted) or restores (not granted) the plea, verdict and conviction date cloned onto a
- * STAT DEC application's offences from an earlier hearing. For a REOPEN application, whatever the result, clears the
- * cloned verdict and conviction date of an offence given a new plea, but no new verdict, at this hearing. The value each
+ * STAT DEC application's offences from an earlier hearing. The value each
  * offence should hold is computed from its {@link ApplicationOffenceValueHistory}, and where that differs from
  * what the hearing holds now, an {@link ApplicationClonedValuesAdjusted} records the change; applying it changes
  * aggregate and view-store state.
@@ -67,8 +66,8 @@ class ApplicationClonedValuesAdjuster {
 
     /**
      * Records the values a STAT DEC or REOPEN application's offences arrive with, as cloned and as entered. An offence
-     * already recorded keeps its values. For REOPEN the record tells a cloned offence and conviction date from ones
-     * set at this hearing.
+     * already recorded keeps its values. A REOPEN application's values are never adjusted, but the record tells
+     * {@code VerdictDelegate} a cloned conviction date from one set at this hearing.
      */
     static void recordArrival(final ApplicationOffenceValueHistory history, final CourtApplication courtApplication) {
         if (isStatDecApplication(courtApplication) || isReopenApplication(courtApplication)) {
@@ -78,8 +77,8 @@ class ApplicationClonedValuesAdjuster {
     }
 
     /**
-     * At share: replaces the shared hearing's STAT DEC and REOPEN applications with copies carrying the adjusted values
-     * and returns one event per application whose values change.
+     * At share: replaces the shared hearing's STAT DEC applications with copies carrying the adjusted values and
+     * returns one event per application whose values change.
      */
     List<ApplicationClonedValuesAdjusted> adjust(final UUID hearingId, final LocalDate hearingDay, final ZonedDateTime sharedTime,
                                                  final Hearing sharedHearing, final List<SharedResultsCommandResultLineV2> resultLines) {
@@ -90,7 +89,7 @@ class ApplicationClonedValuesAdjuster {
         final List<ApplicationClonedValuesAdjusted> events = new ArrayList<>();
         sharedHearing.setCourtApplications(sharedHearing.getCourtApplications().stream()
                 .map(courtApplication -> {
-                    if (!isStatDecApplication(courtApplication) && !isReopenApplication(courtApplication)) {
+                    if (!isStatDecApplication(courtApplication)) {
                         return courtApplication;
                     }
                     return latestAdjustingResult(courtApplication, hearingDay, resultLines)
@@ -116,9 +115,9 @@ class ApplicationClonedValuesAdjuster {
         }
         return ofNullable(hearing.getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
                 .filter(courtApplication -> courtApplication.getId().equals(applicationId))
-                .filter(courtApplication -> isStatDecApplication(courtApplication) || isReopenApplication(courtApplication))
+                .filter(courtApplication -> isStatDecApplication(courtApplication))
                 .findFirst()
-                .flatMap(courtApplication -> latestAdjustingResultOnOtherDays(courtApplication, null)
+                .flatMap(courtApplication -> latestAdjustingResultOnOtherDays(applicationId, null)
                         .flatMap(adjustingResult -> adjust(hearingId, adjustingResult.hearingDay, adjustedTime, courtApplication,
                                 adjustingResult).event));
     }
@@ -142,7 +141,7 @@ class ApplicationClonedValuesAdjuster {
                 .withSharedTime(sharedTime)
                 .withApplicationId(courtApplication.getId())
                 .withApplicationTypeCode(applicationTypeCode(courtApplication))
-                .withAdjustment(adjustingResult.isGranted() || isReopenApplication(courtApplication) ? Adjustment.CLEARED : Adjustment.RESTORED)
+                .withAdjustment(adjustingResult.isGranted() ? Adjustment.CLEARED : Adjustment.RESTORED)
                 .withResultDefinitionId(adjustingResult.resultDefinitionId)
                 .withOffences(adjustedOffences)
                 .build());
@@ -160,9 +159,7 @@ class ApplicationClonedValuesAdjuster {
     private Offence adjustOffence(final UUID hearingId, final CourtApplication courtApplication, final Offence offence,
                                   final ApplicationResult adjustingResult, final List<AdjustedApplicationOffence> adjustedOffences) {
         final ApplicationOffenceValues previous = ApplicationOffenceValues.of(offence);
-        final ApplicationOffenceValues adjusted = isReopenApplication(courtApplication)
-                ? reopenAdjustedValues(hearingId, courtApplication, offence.getId(), previous)
-                : statDecAdjustedValues(hearingId, courtApplication, offence.getId(), previous, adjustingResult);
+        final ApplicationOffenceValues adjusted = adjustedValues(hearingId, courtApplication, offence.getId(), previous, adjustingResult);
         if (adjusted.equals(previous)) {
             return offence;
         }
@@ -180,8 +177,8 @@ class ApplicationClonedValuesAdjuster {
      * date not added or removed at this hearing. Not granted: the cloned values. An application first seen at this
      * share has no history yet: it arrived with the values it holds now ({@code previous}).
      */
-    private ApplicationOffenceValues statDecAdjustedValues(final UUID hearingId, final CourtApplication courtApplication, final UUID offenceId,
-                                                           final ApplicationOffenceValues previous, final ApplicationResult decidingResult) {
+    private ApplicationOffenceValues adjustedValues(final UUID hearingId, final CourtApplication courtApplication, final UUID offenceId,
+                                                    final ApplicationOffenceValues previous, final ApplicationResult decidingResult) {
         final ApplicationOffenceValueHistory history = momento.getApplicationOffenceValueHistory();
         if (!decidingResult.isGranted()) {
             return history.cloned(courtApplication.getId(), offenceId).orElse(previous);
@@ -190,29 +187,6 @@ class ApplicationClonedValuesAdjuster {
         return new ApplicationOffenceValues(
                 isEnteredAtThisHearing(entered.getPlea(), hearingId) ? entered.getPlea() : null,
                 isEnteredAtThisHearing(entered.getVerdict(), hearingId) ? entered.getVerdict() : null,
-                history.isConvictionDateEntered(courtApplication.getId(), offenceId) ? entered.getConvictionDate() : null);
-    }
-
-    /**
-     * REOPEN, new plea only: an offence the application arrived with, given a plea at this hearing but no verdict,
-     * loses the cloned verdict, and the conviction date unless it was added or removed at this hearing (a guilty plea
-     * sets it to the plea date). Otherwise the result never changes the values. Read from the entered values, not
-     * {@code previous}, so a re-delivery of the cloned values after the share is cleared again.
-     */
-    private ApplicationOffenceValues reopenAdjustedValues(final UUID hearingId, final CourtApplication courtApplication, final UUID offenceId,
-                                                          final ApplicationOffenceValues previous) {
-        final ApplicationOffenceValueHistory history = momento.getApplicationOffenceValueHistory();
-        final Optional<ApplicationOffenceValues> recorded = history.entered(courtApplication.getId(), offenceId);
-        if (recorded.isEmpty()) {
-            return previous;
-        }
-        final ApplicationOffenceValues entered = recorded.get();
-        final boolean newPleaOnly = isEnteredAtThisHearing(entered.getPlea(), hearingId)
-                && !isEnteredAtThisHearing(entered.getVerdict(), hearingId);
-        if (!newPleaOnly) {
-            return previous;
-        }
-        return new ApplicationOffenceValues(entered.getPlea(), null,
                 history.isConvictionDateEntered(courtApplication.getId(), offenceId) ? entered.getConvictionDate() : null);
     }
 
@@ -231,57 +205,45 @@ class ApplicationClonedValuesAdjuster {
     }
 
     /**
-     * The latest non-deleted result (by amendment date) that causes the adjustment, so an amended result replaces the
-     * earlier one: from the lines being shared, otherwise from the most recent other hearing day's saved results.
-     * <ul>
-     *   <li>STAT DEC: an application-level result that grants (G and/or STDEC) or does not (RFSD, DISM, WDRN); any
-     *   other result leaves the values alone.</li>
-     *   <li>REOPEN: any result on the application or one of its offences. The new-plea-only rule does not depend on
-     *   which; it only needs the application to have been resulted, so a sentence-only share or a later day of a
-     *   multi-day hearing still applies it.</li>
-     * </ul>
+     * The latest non-deleted application-level result (by amendment date) that grants (G and/or STDEC) or does not
+     * (RFSD, DISM, WDRN), so an amended result replaces the earlier one: from the lines being shared, otherwise from
+     * the most recent other hearing day's saved results. Any other result leaves the values alone.
      */
     private Optional<ApplicationResult> latestAdjustingResult(final CourtApplication courtApplication, final LocalDate hearingDay,
                                                               final List<SharedResultsCommandResultLineV2> resultLines) {
         final UUID applicationId = courtApplication.getId();
-        final boolean statDec = isStatDecApplication(courtApplication);
         final Optional<ApplicationResult> sharedNow = latest(resultLines.stream()
-                .filter(line -> applicationId.equals(line.getApplicationId()) && (!statDec || isNull(line.getOffenceId()))
-                        && !line.getIsDeleted())
-                .map(line -> new ApplicationResult(line.getResultDefinitionId(), line.getAmendmentDate(), hearingDay)), statDec);
-        return sharedNow.isPresent() ? sharedNow : latestAdjustingResultOnOtherDays(courtApplication, hearingDay);
+                .filter(line -> applicationId.equals(line.getApplicationId()) && isNull(line.getOffenceId()) && !line.getIsDeleted())
+                .map(line -> new ApplicationResult(line.getResultDefinitionId(), line.getAmendmentDate(), hearingDay)));
+        return sharedNow.isPresent() ? sharedNow : latestAdjustingResultOnOtherDays(applicationId, hearingDay);
     }
 
     /**
      * See {@link #latestAdjustingResult}: from the most recent hearing day other than {@code hearingDay}'s saved results.
      */
-    private Optional<ApplicationResult> latestAdjustingResultOnOtherDays(final CourtApplication courtApplication, final LocalDate hearingDay) {
-        final UUID applicationId = courtApplication.getId();
-        final boolean statDec = isStatDecApplication(courtApplication);
+    private Optional<ApplicationResult> latestAdjustingResultOnOtherDays(final UUID applicationId, final LocalDate hearingDay) {
         return momento.getMultiDaySavedTargets().entrySet().stream()
                 .filter(day -> !day.getKey().equals(hearingDay))
                 .sorted(Map.Entry.<LocalDate, Map<UUID, Target2>>comparingByKey().reversed())
-                .map(day -> latest(savedResults(applicationId, day.getKey(), day.getValue(), statDec), statDec))
+                .map(day -> latest(savedResults(applicationId, day.getKey(), day.getValue())))
                 .flatMap(Optional::stream)
                 .findFirst();
     }
 
-    private static Stream<ApplicationResult> savedResults(final UUID applicationId, final LocalDate hearingDay, final Map<UUID, Target2> targets,
-                                                          final boolean applicationLevelOnly) {
+    private static Stream<ApplicationResult> savedResults(final UUID applicationId, final LocalDate hearingDay, final Map<UUID, Target2> targets) {
         return targets.values().stream()
                 .map(Target2::getResultLines)
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
-                .filter(line -> applicationId.equals(line.getApplicationId()) && (!applicationLevelOnly || isNull(line.getOffenceId()))
+                .filter(line -> applicationId.equals(line.getApplicationId()) && isNull(line.getOffenceId())
                         && !Boolean.TRUE.equals(line.getIsDeleted()))
                 .map(line -> new ApplicationResult(line.getResultDefinitionId(), line.getAmendmentDate(), hearingDay));
     }
 
-    private static Optional<ApplicationResult> latest(final Stream<ApplicationResult> results, final boolean grantOrRefusalOnly) {
+    private static Optional<ApplicationResult> latest(final Stream<ApplicationResult> results) {
         // stable: of equally dated results the last one wins
         return results
-                .filter(result -> !grantOrRefusalOnly
-                        || GRANTED_RESULTS.contains(result.resultDefinitionId) || NOT_GRANTED_RESULTS.contains(result.resultDefinitionId))
+                .filter(result -> GRANTED_RESULTS.contains(result.resultDefinitionId) || NOT_GRANTED_RESULTS.contains(result.resultDefinitionId))
                 .reduce((earlier, later) -> AMENDMENT_ORDER.compare(later.amendmentDate, earlier.amendmentDate) >= 0 ? later : earlier);
     }
 
