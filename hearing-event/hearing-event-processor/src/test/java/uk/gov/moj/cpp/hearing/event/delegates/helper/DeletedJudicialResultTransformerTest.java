@@ -2,6 +2,7 @@ package uk.gov.moj.cpp.hearing.event.delegates.helper;
 
 import static java.lang.Boolean.TRUE;
 import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.core.courts.CourtApplication.courtApplication;
@@ -43,7 +44,7 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode.getDefendantId()).thenReturn(defendantId);
         when(mockNode.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 
     @Test
@@ -59,7 +60,7 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode.getApplicationId()).thenReturn(randomUUID());
         when(mockNode.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 
     @Test
@@ -79,7 +80,7 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode.getDefendantId()).thenReturn(defendantId);
         when(mockNode.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 
     @Test
@@ -103,7 +104,7 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode.getOffenceId()).thenReturn(offenceId);
         when(mockNode.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 
     @Test
@@ -133,7 +134,7 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode2.getOffenceId()).thenReturn(offenceId);
         when(mockNode2.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId2).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 
     @Test
@@ -149,7 +150,7 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode.getApplicationId()).thenReturn(applicationId);
         when(mockNode.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 
     @Test
@@ -171,7 +172,7 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode.getOffenceId()).thenReturn(offenceId);
         when(mockNode.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 
     @Test
@@ -196,7 +197,7 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode.getOffenceId()).thenReturn(offenceId);
         when(mockNode.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 
     @Test
@@ -216,6 +217,6 @@ public class DeletedJudicialResultTransformerTest {
         when(mockNode.getOffenceId()).thenReturn(offenceId);
         when(mockNode.getJudicialResult()).thenReturn(JudicialResult.judicialResult().withJudicialResultId(resultLineId).withIsNewAmendment(TRUE).build());
 
-        toDeletedResults(restructuredResults, hearing);
+        assertDoesNotThrow(() -> toDeletedResults(restructuredResults, hearing));
     }
 }
