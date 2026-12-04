@@ -175,7 +175,7 @@ public class VerdictDelegate implements Serializable {
 
             if (isGuiltyVerdict(verdict.getVerdictType())) {
                 if (!convictionDateAlreadySetForOffence
-                        || replacesInheritedConvictionDate(enteredAtThisHearing, prosecutionCaseId, offenceId, courtApplicationId)) {
+                        || replacesInheritedConvictionDate(enteredAtThisHearing, offenceId, courtApplicationId)) {
                     events.add(convictionDateAdded()
                             .setCaseId(prosecutionCaseId)
                             .setHearingId(hearingId)
@@ -197,12 +197,10 @@ public class VerdictDelegate implements Serializable {
      * A conviction date cloned onto a REOPEN application offence from an earlier hearing is replaced by a
      * guilty verdict entered at this hearing. Cloned means the offence arrived with it: it was recorded on arrival
      * and no conviction date has been added or removed at this hearing since. Not applied to a verdict passed on
-     * from an associated hearing, nor when the offence id is also a case offence on this hearing, as the
-     * conviction-date event would then change the original case.
+     * from an associated hearing.
      */
-    private boolean replacesInheritedConvictionDate(final boolean enteredAtThisHearing, final UUID prosecutionCaseId,
-                                                    final UUID offenceId, final UUID courtApplicationId) {
-        if (!enteredAtThisHearing || prosecutionCaseId != null || offenceId == null || courtApplicationId == null) {
+    private boolean replacesInheritedConvictionDate(final boolean enteredAtThisHearing, final UUID offenceId, final UUID courtApplicationId) {
+        if (!enteredAtThisHearing || offenceId == null || courtApplicationId == null) {
             return false;
         }
         return ofNullable(this.momento.getHearing().getCourtApplications()).orElse(emptyList()).stream()

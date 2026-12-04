@@ -99,18 +99,6 @@ class InheritedConvictionDateTest {
         assertThat(ofType(fixture.inheritVerdict(0, 0, GUILTY), ConvictionDateAdded.class), is(empty()));
     }
 
-    @Test
-    void applicationOffenceSharingACaseOffenceIdLeavesTheCaseOffenceConvictionDateAlone() {
-        // the original case offence is unaffected: when ids collide, the conviction-date event would
-        // land on the case offence
-        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1)
-                .withCaseOffenceCarryingValues().withApplicationOffenceSharingCaseOffenceId().initiate();
-
-        assertThat(ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class), is(empty()));
-        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.caseOffenceResult())));
-        assertThat(fixture.sharedCaseOffence(shared).getConvictionDate(), is(fixture.originalConvictionDate()));
-    }
-
     private static void assertUnchangedClonedValues(final ClonedValuesFixture fixture, final ResultsSharedV3 shared, final int application, final int offence) {
         final Offence sharedOffence = fixture.sharedApplicationOffence(shared, application, offence);
         assertThat(sharedOffence.getConvictionDate(), is(fixture.originalConvictionDate()));

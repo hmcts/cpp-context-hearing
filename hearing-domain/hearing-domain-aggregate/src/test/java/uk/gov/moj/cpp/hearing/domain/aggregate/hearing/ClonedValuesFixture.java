@@ -87,7 +87,6 @@ final class ClonedValuesFixture {
     private LocalDate originalConvictionDate;
     private int hearingDayCount = 1;
     private boolean caseOffenceWithValues;
-    private boolean applicationOffenceSharesCaseOffenceId;
     private boolean clonedFromProvedSjp;
     private boolean clonedConvictionDateOnApplicationReceivedDate;
     private boolean hearingOnApplicationReceivedDate;
@@ -132,12 +131,6 @@ final class ClonedValuesFixture {
         return this;
     }
 
-    /** The first application's first offence carries the same id as the case offence. */
-    ClonedValuesFixture withApplicationOffenceSharingCaseOffenceId() {
-        this.applicationOffenceSharesCaseOffenceId = true;
-        return this;
-    }
-
     /** Cloned from a completed SJP case proved in absence: no plea received, verdict Proved SJP, SJP conviction date. */
     ClonedValuesFixture withClonedProvedSjpOffences() {
         this.clonedFromProvedSjp = true;
@@ -179,10 +172,6 @@ final class ClonedValuesFixture {
         hearingDate = firstSittingDay.toLocalDate();
         applicationReceivedDate = hearingOnApplicationReceivedDate ? hearingDate : hearingDate.minusDays(14);
         originalConvictionDate = clonedConvictionDateOnApplicationReceivedDate ? applicationReceivedDate : hearingDate.minusYears(1);
-
-        if (applicationOffenceSharesCaseOffenceId) {
-            applications.get(0).getCourtApplicationCases().get(0).getOffences().get(0).setId(caseOffence().getId());
-        }
 
         applications.forEach(application -> {
             application.setApplicationReceivedDate(applicationReceivedDate);
