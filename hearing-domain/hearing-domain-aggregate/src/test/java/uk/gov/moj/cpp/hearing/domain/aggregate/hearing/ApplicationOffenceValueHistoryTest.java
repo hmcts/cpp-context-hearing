@@ -75,13 +75,43 @@ class ApplicationOffenceValueHistoryTest {
     }
 
     @Test
+    void aConvictionDateEnteredIsMarkedEvenWhenItEqualsTheClonedOne() {
+        history.recordArrival(applicationId, offenceId, arrival);
+
+        history.recordEnteredConvictionDate(offenceId, CLONED_DATE);
+
+        assertThat(history.entered(applicationId, offenceId), is(Optional.of(arrival)));
+        assertThat(history.isConvictionDateEntered(applicationId, offenceId), is(true));
+    }
+
+    @Test
+    void aConvictionDateIsNotMarkedEnteredOnArrival() {
+        history.recordArrival(applicationId, offenceId, arrival);
+
+        assertThat(history.isConvictionDateEntered(applicationId, offenceId), is(false));
+    }
+
+    @Test
+    void resetToClonedForgetsTheEnteredConvictionDate() {
+        history.recordArrival(applicationId, offenceId, arrival);
+        history.recordEnteredConvictionDate(offenceId, CLONED_DATE.plusDays(1));
+
+        history.resetEnteredToCloned(applicationId, offenceId);
+
+        assertThat(history.entered(applicationId, offenceId), is(Optional.of(arrival)));
+        assertThat(history.isConvictionDateEntered(applicationId, offenceId), is(false));
+    }
+
+    @Test
     void resetForgetsEverything() {
         history.recordArrival(applicationId, offenceId, arrival);
+        history.recordEnteredConvictionDate(offenceId, CLONED_DATE);
 
         history.reset();
 
         assertThat(history.cloned(applicationId, offenceId), is(Optional.empty()));
         assertThat(history.entered(applicationId, offenceId), is(Optional.empty()));
+        assertThat(history.isConvictionDateEntered(applicationId, offenceId), is(false));
     }
 
     private Plea plea(final String pleaValue) {

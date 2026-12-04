@@ -152,8 +152,9 @@ public class HearingDelegate implements Serializable {
     }
 
     /**
-     * Records the values a STAT DEC application's offences arrive with, so a share can clear or restore them.
-     * Never overwritten by later arrivals of the same application.
+     * Records the values a STAT DEC or REOPEN application's offences arrive with: for STAT DEC so a share can clear
+     * or restore them, for REOPEN so a guilty verdict can tell a cloned conviction date. Never overwritten by later
+     * arrivals of the same application.
      */
     private void recordApplicationArrival(final CourtApplication courtApplication) {
         ApplicationClonedValuesAdjuster.recordArrival(this.momento.getApplicationOffenceValueHistory(), courtApplication);

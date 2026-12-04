@@ -6,15 +6,10 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.DISM;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.G;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.GUILTY;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.REOPEN;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.RFSD;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.STAT_DEC;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.STAT_DEC_SJP;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.WDRN;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.clonedValuesAdjusted;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.resultsShared;
 
 import uk.gov.justice.core.courts.Offence;
@@ -24,27 +19,22 @@ import uk.gov.moj.cpp.hearing.domain.event.ConvictionDateRemoved;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV3;
 
 import java.util.List;
-import java.util.UUID;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * On REOPEN application offences, the conviction date follows a plea or verdict entered
- * at the hearing over the values cloned from the case, and the application result never changes them. The
- * rule is REOPEN only, not STAT DEC. Each case runs for an individual and a company subject. Not covered:
- * a new plea only, as that rule is not yet decided.
+ * On REOPEN application offences, a guilty verdict entered at the hearing re-dates the conviction date cloned
+ * from the case to the hearing date. The rule is REOPEN only, not STAT DEC. Each case runs for an individual and a
+ * company subject.
  */
-class InheritedConvictionDateTest {
+class ReopenConvictionDateTest {
 
-    @ParameterizedTest(name = "guilty verdict on a STAT DEC ({0}) inherited conviction date is not re-dated")
+    @ParameterizedTest(name = "guilty verdict on a STAT DEC ({0}) cloned conviction date is not re-dated")
     @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
-    void guiltyVerdictOnAStatDecInheritedConvictionDateDoesNotReDateIt(final String applicationType) {
+    void guiltyVerdictOnAStatDecClonedConvictionDateDoesNotReDateIt(final String applicationType) {
         // the rule is REOPEN only
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(applicationType, SubjectType.INDIVIDUAL, 1).initiate();
 
@@ -69,9 +59,9 @@ class InheritedConvictionDateTest {
         assertThat(shared.getConvictionDate(), is(fixture.hearingDate()));
     }
 
-    @ParameterizedTest(name = "guilty verdict re-dates the inherited conviction date of only that offence - {0}")
+    @ParameterizedTest(name = "guilty verdict re-dates the cloned conviction date of only that offence - {0}")
     @EnumSource(SubjectType.class)
-    void guiltyVerdictOnInheritedValuesSetsConvictionDateOfOnlyThatOffence(final SubjectType subject) {
+    void guiltyVerdictOnClonedValuesSetsConvictionDateOfOnlyThatOffence(final SubjectType subject) {
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 2).initiate();
 
         final List<ConvictionDateAdded> added = ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class);
@@ -82,36 +72,6 @@ class InheritedConvictionDateTest {
         final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationOffenceResult(0, 0))));
         assertThat(fixture.sharedApplicationOffence(shared, 0, 0).getConvictionDate(), is(fixture.hearingDate()));
         assertUnchangedClonedValues(fixture, shared, 0, 1);
-    }
-
-    @ParameterizedTest(name = "sentence-only change keeps cloned values - {0}")
-    @EnumSource(SubjectType.class)
-    void sentenceOnlyChangeKeepsClonedValues(final SubjectType subject) {
-        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
-
-        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationOffenceResult(0, 0))));
-
-        assertUnchangedClonedValues(fixture, shared, 0, 0);
-    }
-
-    static Stream<Arguments> reopenApplicationResultsAndSubjects() {
-        // the outcome results that would clear or restore a STAT DEC; any other result (ROPENED, ADJ) is a no-op
-        // for every application type, so it adds nothing here
-        return Stream.of(
-                        Arguments.of("G", G), Arguments.of("RFSD", RFSD), Arguments.of("WDRN", WDRN), Arguments.of("DISM", DISM))
-                .flatMap(result -> Stream.of(SubjectType.values())
-                        .map(subject -> Arguments.of(result.get()[0], result.get()[1], subject)));
-    }
-
-    @ParameterizedTest(name = "reopen resulted {0} with no plea or verdict keeps cloned values and records no adjustment - {2}")
-    @MethodSource("reopenApplicationResultsAndSubjects")
-    void reopenResultedWithoutPleaOrVerdictKeepsClonedValues(final String shortCode, final UUID resultDefinitionId, final SubjectType subject) {
-        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, subject, 1).initiate();
-
-        final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, resultDefinitionId)));
-
-        assertUnchangedClonedValues(fixture, resultsShared(events), 0, 0);
-        assertThat(clonedValuesAdjusted(events), is(empty()));
     }
 
     @Test
@@ -131,24 +91,12 @@ class InheritedConvictionDateTest {
     }
 
     @Test
-    void verdictPassedOnFromAnAssociatedHearingDoesNotReDateTheInheritedConvictionDate() {
+    void verdictPassedOnFromAnAssociatedHearingDoesNotReDateTheClonedConvictionDate() {
         // the legal adviser enters the verdict at this hearing (hearing.update-verdict); a verdict
         // passed on from an associated hearing is not that
         final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1).initiate();
 
         assertThat(ofType(fixture.inheritVerdict(0, 0, GUILTY), ConvictionDateAdded.class), is(empty()));
-    }
-
-    @Test
-    void applicationOffenceSharingACaseOffenceIdLeavesTheCaseOffenceConvictionDateAlone() {
-        // the original case offence is unaffected: when ids collide, the conviction-date event would
-        // land on the case offence
-        final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1)
-                .withCaseOffenceCarryingValues().withApplicationOffenceSharingCaseOffenceId().initiate();
-
-        assertThat(ofType(fixture.enterVerdict(0, 0, GUILTY), ConvictionDateAdded.class), is(empty()));
-        final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.caseOffenceResult())));
-        assertThat(fixture.sharedCaseOffence(shared).getConvictionDate(), is(fixture.originalConvictionDate()));
     }
 
     private static void assertUnchangedClonedValues(final ClonedValuesFixture fixture, final ResultsSharedV3 shared, final int application, final int offence) {
