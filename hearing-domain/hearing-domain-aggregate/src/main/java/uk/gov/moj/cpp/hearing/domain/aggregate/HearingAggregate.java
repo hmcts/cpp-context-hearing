@@ -231,8 +231,8 @@ public class HearingAggregate implements Aggregate {
     // field initialisers, so a snapshot written before those fields existed would restore with a
     // null delegate and NPE on the first PTPH command. A changed id makes the framework discard
     // such a snapshot and rebuild from the event stream instead.
-    // Bumped again for the STAT DEC application offence value history.
-    private static final long serialVersionUID = -6059812881894748595L;
+    // Bumped again whenever the STAT DEC / REOPEN application offence value history changes shape.
+    private static final long serialVersionUID = -6059812881894748597L;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HearingAggregate.class);
 
@@ -595,7 +595,7 @@ public class HearingAggregate implements Aggregate {
         final List<Object> events = apply(this.hearingDelegate.extend(hearingId, hearingDays, courtCentre, jurisdictionType, courtApplication, prosecutionCases, shadowListedOffences))
                 .collect(toList());
         if (nonNull(courtApplication) && isApplicationShared(courtApplication.getId())) {
-            apply(this.resultsSharedDelegate.reapplyClonedValuesAdjustment(hearingId, courtApplication.getId(), now())).forEach(events::add);
+            apply(this.resultsSharedDelegate.reapplyClonedValuesAdjustment(hearingId, courtApplication.getId())).forEach(events::add);
         }
         return events.stream();
     }

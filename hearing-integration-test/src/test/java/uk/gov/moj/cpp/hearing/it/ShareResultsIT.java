@@ -1986,7 +1986,6 @@ public class ShareResultsIT extends AbstractIT {
             final JsonPath adjusted = clonedValuesAdjustedListener.waitFor();
             assertThat(adjusted.getString("hearingId"), is(hearing.getId().toString()));
             assertThat(adjusted.getString("hearingDay"), is(hearingDay.toString()));
-            assertThat(adjusted.getString("sharedTime"), is(notNullValue()));
             assertThat(adjusted.getString("applicationId"), is(statDec.applicationId.toString()));
             assertThat(adjusted.getString("applicationTypeCode"), is(STAT_DEC_APPLICATION_TYPE_CODE));
             assertThat(adjusted.getString("adjustment"), is("CLEARED"));
@@ -1994,7 +1993,6 @@ public class ShareResultsIT extends AbstractIT {
             assertThat(adjusted.getList("offences.offenceId", String.class), containsInAnyOrder(statDec.offenceIdStrings()));
             for (final UUID offenceId : statDec.offenceIds) {
                 final String offencePath = "offences.find { it.offenceId == '" + offenceId + "' }";
-                assertThat(adjusted.getList(offencePath + ".fieldsChanged", String.class), containsInAnyOrder("plea", "verdict", "convictionDate"));
                 assertThat(adjusted.getString(offencePath + ".previous.plea.pleaValue"), is(GUILTY));
                 assertThat(adjusted.getString(offencePath + ".previous.verdict.originatingHearingId"), is(statDec.clonedVerdictOriginatingHearingId.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.convictionDate"), is(statDec.clonedDate.toString()));

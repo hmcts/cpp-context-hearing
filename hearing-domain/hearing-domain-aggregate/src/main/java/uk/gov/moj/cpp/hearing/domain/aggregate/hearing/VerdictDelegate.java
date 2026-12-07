@@ -3,7 +3,6 @@ package uk.gov.moj.cpp.hearing.domain.aggregate.hearing;
 import static java.util.Collections.emptyList;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isInheritedConvictionDate;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.PleaVerdictUtil.isGuiltyVerdict;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded.convictionDateAdded;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateRemoved.convictionDateRemoved;
@@ -78,7 +77,7 @@ public class VerdictDelegate implements Serializable {
     private void recordEnteredVerdict(final Verdict verdict) {
         if (nonNull(verdict) && nonNull(verdict.getOffenceId())) {
             final Verdict entered = Boolean.TRUE.equals(verdict.getIsDeleted()) ? null : verdict;
-            this.momento.getApplicationOffenceValueHistory().recordEntered(verdict.getOffenceId(), values -> values.withVerdict(entered));
+            this.momento.getApplicationOffenceValueHistory().recordEnteredVerdict(verdict.getOffenceId(), entered);
         }
     }
 
@@ -176,7 +175,7 @@ public class VerdictDelegate implements Serializable {
 
             if (isGuiltyVerdict(verdict.getVerdictType())) {
                 if (!convictionDateAlreadySetForOffence
-                        || replacesInheritedConvictionDate(enteredAtThisHearing, prosecutionCaseId, offenceId, courtApplicationId)) {
+                        || replacesReopenClonedConvictionDate(enteredAtThisHearing, offenceId, courtApplicationId)) {
                     events.add(convictionDateAdded()
                             .setCaseId(prosecutionCaseId)
                             .setHearingId(hearingId)
@@ -196,18 +195,14 @@ public class VerdictDelegate implements Serializable {
 
     /**
      * A conviction date cloned onto a REOPEN application offence from an earlier hearing is replaced by a
-     * guilty verdict entered at this hearing. Not applied to a verdict passed on from an
-     * associated hearing, nor when the offence id is also a case offence on this
-     * hearing, as the conviction-date event would then change the original case.
+     * guilty verdict entered at this hearing. Cloned means the offence arrived with it: it was recorded on arrival
+     * and no conviction date has been added or removed at this hearing since. Not applied to a verdict passed on
+     * from an associated hearing.
      */
-    private boolean replacesInheritedConvictionDate(final boolean enteredAtThisHearing, final UUID prosecutionCaseId,
-                                                    final UUID offenceId, final UUID courtApplicationId) {
-        if (!enteredAtThisHearing || prosecutionCaseId != null || offenceId == null || courtApplicationId == null) {
-            return false;
-        }
-        return ofNullable(this.momento.getHearing().getCourtApplications()).orElse(emptyList()).stream()
+    private boolean replacesReopenClonedConvictionDate(final boolean enteredAtThisHearing, final UUID offenceId, final UUID courtApplicationId) {
+        return enteredAtThisHearing && ofNullable(this.momento.getHearing().getCourtApplications()).orElse(emptyList()).stream()
                 .filter(ca -> ca.getId().equals(courtApplicationId))
                 .filter(ApplicationClonedValues::isReopenApplication)
-                .anyMatch(ca -> isInheritedConvictionDate(momento.getConvictionDates().get(offenceId), ca));
+                .anyMatch(ca -> momento.getApplicationOffenceValueHistory().isConvictionDateAsCloned(ca.getId(), offenceId));
     }
 }

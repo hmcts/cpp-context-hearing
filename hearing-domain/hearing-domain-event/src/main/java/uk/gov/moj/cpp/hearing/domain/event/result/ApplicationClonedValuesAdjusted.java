@@ -4,7 +4,6 @@ import uk.gov.justice.domain.annotation.Event;
 
 import java.io.Serializable;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,13 +21,12 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @Event("hearing.events.application-cloned-values-adjusted")
 public class ApplicationClonedValuesAdjusted implements Serializable {
 
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
     public enum Adjustment {CLEARED, RESTORED}
 
     private final UUID hearingId;
     private final LocalDate hearingDay;
-    private final ZonedDateTime sharedTime;
     private final UUID applicationId;
     private final String applicationTypeCode;
     private final Adjustment adjustment;
@@ -38,7 +36,6 @@ public class ApplicationClonedValuesAdjusted implements Serializable {
     @JsonCreator
     private ApplicationClonedValuesAdjusted(@JsonProperty("hearingId") final UUID hearingId,
                                             @JsonProperty("hearingDay") final LocalDate hearingDay,
-                                            @JsonProperty("sharedTime") final ZonedDateTime sharedTime,
                                             @JsonProperty("applicationId") final UUID applicationId,
                                             @JsonProperty("applicationTypeCode") final String applicationTypeCode,
                                             @JsonProperty("adjustment") final Adjustment adjustment,
@@ -46,7 +43,6 @@ public class ApplicationClonedValuesAdjusted implements Serializable {
                                             @JsonProperty("offences") final List<AdjustedApplicationOffence> offences) {
         this.hearingId = hearingId;
         this.hearingDay = hearingDay;
-        this.sharedTime = sharedTime;
         this.applicationId = applicationId;
         this.applicationTypeCode = applicationTypeCode;
         this.adjustment = adjustment;
@@ -60,10 +56,6 @@ public class ApplicationClonedValuesAdjusted implements Serializable {
 
     public LocalDate getHearingDay() {
         return hearingDay;
-    }
-
-    public ZonedDateTime getSharedTime() {
-        return sharedTime;
     }
 
     public UUID getApplicationId() {
@@ -94,7 +86,6 @@ public class ApplicationClonedValuesAdjusted implements Serializable {
 
         private UUID hearingId;
         private LocalDate hearingDay;
-        private ZonedDateTime sharedTime;
         private UUID applicationId;
         private String applicationTypeCode;
         private Adjustment adjustment;
@@ -111,11 +102,6 @@ public class ApplicationClonedValuesAdjusted implements Serializable {
 
         public Builder withHearingDay(final LocalDate hearingDay) {
             this.hearingDay = hearingDay;
-            return this;
-        }
-
-        public Builder withSharedTime(final ZonedDateTime sharedTime) {
-            this.sharedTime = sharedTime;
             return this;
         }
 
@@ -145,7 +131,7 @@ public class ApplicationClonedValuesAdjusted implements Serializable {
         }
 
         public ApplicationClonedValuesAdjusted build() {
-            return new ApplicationClonedValuesAdjusted(hearingId, hearingDay, sharedTime, applicationId, applicationTypeCode, adjustment, resultDefinitionId, offences);
+            return new ApplicationClonedValuesAdjusted(hearingId, hearingDay, applicationId, applicationTypeCode, adjustment, resultDefinitionId, offences);
         }
     }
 }

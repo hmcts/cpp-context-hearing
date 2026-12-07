@@ -27,7 +27,6 @@ import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -101,7 +100,6 @@ class ApplicationClonedValuesAdjustedEventListenerTest {
         final ApplicationClonedValuesAdjusted event = ApplicationClonedValuesAdjusted.builder()
                 .withHearingId(hearingId)
                 .withHearingDay(LocalDate.of(2026, 1, 15))
-                .withSharedTime(ZonedDateTime.parse("2026-01-15T10:15:30Z"))
                 .withApplicationId(applicationId)
                 .withApplicationTypeCode("MC80527")
                 .withAdjustment(adjustment)
@@ -112,7 +110,7 @@ class ApplicationClonedValuesAdjustedEventListenerTest {
     }
 
     private static AdjustedApplicationOffence adjusted(final UUID offenceId, final ApplicationOffenceValues previous, final ApplicationOffenceValues adjusted) {
-        return new AdjustedApplicationOffence(offenceId, List.of(), previous, adjusted);
+        return new AdjustedApplicationOffence(offenceId, previous, adjusted);
     }
 
     private Hearing hearingWithCourtApplicationsJson(final String courtApplicationsJson) {

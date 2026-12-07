@@ -51,7 +51,7 @@ public class HearingAggregateMomento implements Serializable {
     private Map<LocalDate, Map<UUID, Target2>> multiDaySavedTargets = new HashMap<>();
     private Map<LocalDate, Map<UUID, CompletedResultLineStatus>> multiDayCompletedResultLinesStatus = new HashMap<>();
     private Map<LocalDate, Boolean> isHearingDayPreviouslyShared = new HashMap<>();
-    // STAT DEC application offences: values as cloned and as entered by the adviser
+    // STAT DEC and REOPEN application offences: values as cloned and as entered by the adviser
     private final ApplicationOffenceValueHistory applicationOffenceValueHistory = new ApplicationOffenceValueHistory();
 
     private  List<UUID> breachApplicationsToBeAdded;
