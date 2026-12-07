@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.hearing.event.listener;
 
+import static java.time.ZoneOffset.UTC;
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -42,6 +43,7 @@ import uk.gov.moj.cpp.hearing.repository.DefendantRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.UUID;
 
 import javax.json.JsonObject;
@@ -160,6 +162,32 @@ public class CaseDefendantDetailsUpdatedEventListenerTest {
                 .with(Defendant::getLegalEntityOrganisation, isBean(Organisation.class))
         );
         assertAssociatedDefenceOrganisation(defendant, defendantexArgumentCaptor);
+    }
+
+    @Test
+    public void shouldStoreCustodialEstablishmentLastUpdated() {
+
+        final UUID hearingId = randomUUID();
+        final ZonedDateTime lastUpdated = ZonedDateTime.of(2026, 3, 1, 9, 15, 30, 0, UTC);
+
+        final uk.gov.moj.cpp.hearing.command.defendant.Defendant defendantWithDatedPrison = defendantTemplate();
+        defendantWithDatedPrison.getPersonDefendant().getCustodialEstablishment().setLastUpdated(lastUpdated);
+
+        final DefendantDetailsUpdated defendantDetailsUpdated = DefendantDetailsUpdated.defendantDetailsUpdated()
+                .setHearingId(hearingId)
+                .setDefendant(defendantWithDatedPrison);
+
+        final Defendant defendant = getDefendant(hearingId, defendantDetailsUpdated);
+        when(defendantRepository.findBy(defendant.getId())).thenReturn(defendant);
+
+        caseDefendantDetailsUpdatedEventListener.defendantDetailsUpdated(createJsonEnvelope(defendantDetailsUpdated));
+
+        final ArgumentCaptor<Defendant> defendantArgumentCaptor = ArgumentCaptor.forClass(Defendant.class);
+        verify(defendantRepository).save(defendantArgumentCaptor.capture());
+
+        final CustodialEstablishment storedPrison = defendantArgumentCaptor.getValue().getPersonDefendant().getCustodialEstablishment();
+        assertThat(storedPrison.getName(), is(defendantWithDatedPrison.getPersonDefendant().getCustodialEstablishment().getName()));
+        assertThat(storedPrison.getLastUpdated().toInstant(), is(lastUpdated.toInstant()));
     }
 
     @Test

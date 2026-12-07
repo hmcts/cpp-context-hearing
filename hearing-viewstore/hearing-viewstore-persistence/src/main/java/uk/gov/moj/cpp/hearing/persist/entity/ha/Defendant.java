@@ -112,7 +112,8 @@ public class Defendant {
             @AttributeOverride(name = "personDetails.contact.fax", column = @Column(name = "defendant_contact_fax")),
             @AttributeOverride(name = "custodialEstablishment.custody", column = @Column(name = "custodial_establishment_custody")),
             @AttributeOverride(name = "custodialEstablishment.id", column = @Column(name = "custodial_establishment_id")),
-            @AttributeOverride(name = "custodialEstablishment.name", column = @Column(name = "custodial_establishment_name"))
+            @AttributeOverride(name = "custodialEstablishment.name", column = @Column(name = "custodial_establishment_name")),
+            @AttributeOverride(name = "custodialEstablishment.lastUpdated", column = @Column(name = "custodial_establishment_last_updated"))
     })
     @Embedded
     private PersonDefendant personDefendant;
