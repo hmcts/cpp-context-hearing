@@ -26,8 +26,6 @@ import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.justice.services.core.dispatcher.SystemUserProvider;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
-import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.AffectedDefendant;
-import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.AffectedOffence;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
 
@@ -229,28 +227,43 @@ class SessionAvailabilityValidatorTest {
         verify(httpClient, never()).execute(any());
     }
 
+    // Decided from courtscheduler's answer, not from the wording of the message the clerk is shown.
     @Test
-    void anExpiredOrUnavailableSessionMustBeReplaced() {
-        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()
-                .errorMessages(List.of(EXPIRED_MESSAGE)).validationIssues(List.of())), is(true));
-        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()
-                .errorMessages(List.of())
-                .validationIssues(List.of(new ValidationIssue()
-                        .affectedOffences(List.of(new AffectedOffence().offenceId("off-1").message(NOT_AVAILABLE_MESSAGE)))))), is(true));
-        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()
-                .errorMessages(List.of())
-                .validationIssues(List.of(new ValidationIssue()
-                        .affectedDefendants(List.of(new AffectedDefendant().defendantId("def-1").message(EXPIRED_MESSAGE)))))), is(true));
+    void namesTheBookingsCourtschedulerSaysAreNotSafeToShare() throws Exception {
+        answers("""
+                {"bookings":[
+                  {"bookingId":"bk-expired","safeToShare":false,"status":"EXPIRED"},
+                  {"bookingId":"bk-unknown","safeToShare":false,"status":"NOT_FOUND"},
+                  {"bookingId":"bk-released","safeToShare":false,"status":"RELEASED"},
+                  {"bookingId":"bk-held","safeToShare":true,"status":"RESERVED"}]}""");
+
+        final SessionAvailabilityValidator.Result result = validator.check(List.of(
+                offenceLine(offence.getId(), "bk-expired"), offenceLine(randomUUID(), "bk-unknown"),
+                offenceLine(randomUUID(), "bk-released"), offenceLine(randomUUID(), "bk-held")), hearing);
+
+        assertThat(result.bookingsToReplace(), containsInAnyOrder("bk-expired", "bk-unknown", "bk-released"));
     }
 
     @Test
-    void aSessionThatCouldNotBeCheckedNeedNotBeReplaced() {
-        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()
-                .errorMessages(List.of(NOT_CHECKED_MESSAGE))
-                .validationIssues(List.of(new ValidationIssue()
-                        .affectedOffences(List.of(new AffectedOffence().offenceId("off-1").message(NOT_CHECKED_MESSAGE)))))), is(false));
-        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()), is(false));
-        assertThat(SessionAvailabilityValidator.requiresAnotherSession(null), is(false));
+    void namesNoBookingCourtschedulerCouldNotCheck() throws Exception {
+        when(httpClient.execute(any(HttpPost.class))).thenThrow(new IOException("Connection refused"));
+
+        final SessionAvailabilityValidator.Result result = validator.check(List.of(offenceLine(offence.getId(), "bk-1")), hearing);
+
+        assertThat(result.errors().getValidationIssues().get(0).getAffectedOffences().get(0).getMessage(), is(NOT_CHECKED_MESSAGE));
+        assertThat(result.bookingsToReplace(), is(empty()));
+    }
+
+    @Test
+    void namesNoBookingLeftOutOfTheAnswer() throws Exception {
+        answers("{\"bookings\":[]}");
+
+        assertThat(validator.check(List.of(offenceLine(offence.getId(), "bk-1")), hearing).bookingsToReplace(), is(empty()));
+    }
+
+    @Test
+    void namesNoBookingWhenNoLineCarriesOne() throws Exception {
+        assertThat(validator.check(List.of(offenceLine(offence.getId(), null)), hearing).bookingsToReplace(), is(empty()));
     }
 
     private void answers(final String body) throws IOException {

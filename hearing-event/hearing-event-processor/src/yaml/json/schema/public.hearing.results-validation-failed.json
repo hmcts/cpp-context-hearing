@@ -57,21 +57,12 @@
     "processingTimeMs": {
       "type": "integer"
     },
-    "hearingState": {
-      "description": "Present only when the failed share reopened an approved amendment for editing: the state the hearing is now in",
-      "type": "string",
-      "enum": [
-        "INITIALISED",
-        "SHARED",
-        "SHARED_AMEND_LOCKED_ADMIN_ERROR",
-        "SHARED_AMEND_LOCKED_USER_ERROR",
-        "VALIDATED",
-        "APPROVAL_REQUESTED"
-      ]
-    },
-    "amendedByUserId": {
-      "description": "Present only with hearingState: the user who now holds the amendment lock",
-      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    "bookingsToReplace": {
+      "description": "The bookings courtscheduler said cannot be shared (expired, released or unknown): the result lines carrying them in their bookingReference prompt need another session. Absent or empty when the share was refused for anything else.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [

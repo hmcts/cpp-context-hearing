@@ -147,6 +147,7 @@ import uk.gov.moj.cpp.hearing.domain.event.result.MultipleDraftResultsSaved;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultAmendmentsCancelledV2;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultAmendmentsRejectedV2;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultAmendmentsValidated;
+import uk.gov.moj.cpp.hearing.domain.event.result.ResultsValidationFailed;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsShared;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedSuccess;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV3;
@@ -4700,43 +4701,77 @@ public class HearingAggregateTest {
         final DraftResultSavedV2 draftResultSavedV2 = (DraftResultSavedV2) eventList.get(0);
         assertThat(draftResultSavedV2.getHearingId(), is(hearingId));
     }
-    // Prod, 2026-12-07: an amendment approved before reserve-a-slot went live could not be shared
-    // (its session had gone) and, VALIDATED, could not be edited either. A refused share reopens it.
+
+    // An approved amendment whose share is refused because a session must be replaced stays approved,
+    // and its amender may then save the re-pick like anyone else (saves are otherwise refused to it).
     @Test
-    public void shouldReopenAnApprovedAmendmentForTheUserWhoseShareWasRefused() {
+    public void shouldLetTheAmenderReplaceASessionOfAnApprovedAmendmentWhoseShareWasRefused() {
         final HearingAggregate hearingAggregate = new HearingAggregate();
         final Hearing hearing = standardInitiateHearingTemplate().getHearing();
         final LocalDate hearingDay = hearing.getHearingDays().get(0).getSittingDay().toLocalDate();
         final UUID amendingUserId = randomUUID();
-        final UUID sharingUserId = randomUUID();
+        approvedAmendment(hearingAggregate, hearing, hearingDay, amendingUserId, randomUUID());
+
+        assertThat(savedBy(hearingAggregate, hearing, hearingDay, amendingUserId), is(false));
+
+        hearingAggregate.apply(refusedShare(hearing, hearingDay, List.of("bk-expired")));
+
+        assertThat(savedBy(hearingAggregate, hearing, hearingDay, amendingUserId), is(true));
+        assertThat(savedBy(hearingAggregate, hearing, hearingDay, randomUUID()), is(true));
+        assertThat(ReflectionUtil.getValueOfField(hearingAggregate, "hearingState", HearingState.class), is(VALIDATED));
+    }
+
+    @Test
+    public void shouldStillRefuseTheAmenderWhenTheShareWasRefusedForAnythingElse() {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final LocalDate hearingDay = hearing.getHearingDays().get(0).getSittingDay().toLocalDate();
+        final UUID amendingUserId = randomUUID();
+        approvedAmendment(hearingAggregate, hearing, hearingDay, amendingUserId, randomUUID());
+
+        hearingAggregate.apply(refusedShare(hearing, hearingDay, List.of()));
+        hearingAggregate.apply(refusedShare(hearing, hearingDay, null));
+
+        assertThat(savedBy(hearingAggregate, hearing, hearingDay, amendingUserId), is(false));
+    }
+
+    // The permission lasts only until the amendment is next approved: a later approval starts clean.
+    @Test
+    public void shouldForgetTheSessionsToReplaceOnceTheAmendmentIsApprovedAgain() {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final LocalDate hearingDay = hearing.getHearingDays().get(0).getSittingDay().toLocalDate();
+        final UUID amendingUserId = randomUUID();
+        approvedAmendment(hearingAggregate, hearing, hearingDay, amendingUserId, randomUUID());
+        hearingAggregate.apply(refusedShare(hearing, hearingDay, List.of("bk-expired")));
+
+        hearingAggregate.apply(new ResultAmendmentsValidated(hearing.getId(), randomUUID(), ZonedDateTime.now()));
+
+        assertThat(savedBy(hearingAggregate, hearing, hearingDay, amendingUserId), is(false));
+    }
+
+    private static boolean savedBy(final HearingAggregate hearingAggregate, final Hearing hearing, final LocalDate hearingDay, final UUID userId) {
+        return hearingAggregate.saveDraftResultV2(userId, null, hearing.getId(), hearingDay, null, emptyMap(), null)
+                .anyMatch(DraftResultSavedV2.class::isInstance);
+    }
+
+    private static ResultsValidationFailed refusedShare(final Hearing hearing, final LocalDate hearingDay, final List<String> bookingsToReplace) {
+        return ResultsValidationFailed.builder()
+                .withHearingId(hearing.getId())
+                .withHearingDay(hearingDay)
+                .withIsValid(false)
+                .withBookingsToReplace(bookingsToReplace)
+                .build();
+    }
+
+    private static void approvedAmendment(final HearingAggregate hearingAggregate, final Hearing hearing, final LocalDate hearingDay,
+                                          final UUID amendingUserId, final UUID approvingUserId) {
         hearingAggregate.apply(new HearingInitiated(hearing));
         hearingAggregate.apply(ResultsSharedV3.builder().withHearing(hearing).withHearingDay(hearingDay).withTargets(List.of())
                 .withNewAmendmentResults(List.of()).build());
         hearingAggregate.apply(new HearingAmended(hearing.getId(), amendingUserId, SHARED_AMEND_LOCKED_ADMIN_ERROR));
-        hearingAggregate.apply(new ResultAmendmentsValidated(hearing.getId(), randomUUID(), ZonedDateTime.now()));
-
-        final List<Object> events = hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId(), sharingUserId).collect(toList());
-
-        assertThat(events, hasSize(1));
-        final HearingAmended reopened = (HearingAmended) events.get(0);
-        assertThat(reopened.getHearingId(), is(hearing.getId()));
-        assertThat(reopened.getUserId(), is(sharingUserId));
-        assertThat(reopened.getNewHearingState(), is(SHARED_AMEND_LOCKED_USER_ERROR));
-        // Reopened: a second refused share has nothing left to reopen.
-        assertThat(hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId(), sharingUserId).count(), is(0L));
-    }
-
-    @Test
-    public void shouldNotReopenAHearingThatIsNotAnApprovedAmendment() {
-        final HearingAggregate hearingAggregate = new HearingAggregate();
-        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
-        final UUID userId = randomUUID();
-        hearingAggregate.apply(new HearingInitiated(hearing));
-
-        assertThat(hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId(), userId).count(), is(0L));
-
-        hearingAggregate.apply(new HearingAmended(hearing.getId(), userId, SHARED_AMEND_LOCKED_USER_ERROR));
-        assertThat(hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId(), randomUUID()).count(), is(0L));
+        hearingAggregate.apply(ApprovalRequestedV2.approvalRequestedBuilder().withHearingId(hearing.getId()).withUserId(amendingUserId).build());
+        hearingAggregate.apply(new ResultAmendmentsValidated(hearing.getId(), approvingUserId, ZonedDateTime.now()));
     }
 
     @Test

@@ -84,27 +84,51 @@ public class SessionAvailabilityValidator {
     private SystemUserProvider systemUserProvider;
 
     /**
+     * The outcome of the check: what to report, and which bookings need another session.
+     *
+     * @param errors            the sessions that block the share, as validation issues and error
+     *                          messages; both empty when every session is held or no line carries a
+     *                          booking
+     * @param bookingsToReplace the bookings courtscheduler answered are not safe to share (expired,
+     *                          released or unknown), decided from its answer rather than from the
+     *                          message; not those it could not check, which a later share may get
+     *                          through unchanged
+     */
+    public record Result(ValidationErrors errors, List<String> bookingsToReplace) {
+    }
+
+    /**
      * @return the sessions that block the share, as validation issues and error messages; both empty
      *         when every session is held or no line carries a booking
      */
     public ValidationErrors validate(final List<SharedResultsCommandResultLineV2> resultLines, final Hearing hearing) {
+        return check(resultLines, hearing).errors();
+    }
+
+    public Result check(final List<SharedResultsCommandResultLineV2> resultLines, final Hearing hearing) {
         final Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking = linesByBooking(resultLines);
         if (linesByBooking.isEmpty()) {
-            return new ValidationErrors();
+            return new Result(new ValidationErrors(), List.of());
         }
 
         final Map<String, JsonNode> answers = askCourtscheduler(linesByBooking.keySet());
         final Map<String, String> blocked = new LinkedHashMap<>();
-        linesByBooking.keySet().forEach(bookingId -> {
-            final String message = messageFor(answers == null ? null : answers.get(bookingId));
+        final List<String> bookingsToReplace = new ArrayList<>();
+        for (final String bookingId : linesByBooking.keySet()) {
+            final JsonNode answer = answers == null ? null : answers.get(bookingId);
+            final String message = messageFor(answer);
             if (message != null) {
                 blocked.put(bookingId, message);
+                // Answered and not safe: only another session will do. Unanswered: try again.
+                if (answer != null) {
+                    bookingsToReplace.add(bookingId);
+                }
             }
-        });
+        }
         if (!blocked.isEmpty()) {
             LOGGER.info("Share blocked: sessions not available for bookings {}", blocked.keySet());
         }
-        return toValidationErrors(linesByBooking, blocked, offenceTitles(hearing));
+        return new Result(toValidationErrors(linesByBooking, blocked, offenceTitles(hearing)), List.copyOf(bookingsToReplace));
     }
 
     private static Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking(final List<SharedResultsCommandResultLineV2> resultLines) {
@@ -256,31 +280,6 @@ public class SessionAvailabilityValidator {
                 .filter(offence -> offence.getId() != null && offence.getOffenceTitle() != null)
                 .forEach(offence -> titles.put(offence.getId().toString(), offence.getOffenceTitle()));
         return titles;
-    }
-
-    /**
-     * Whether the check blocked a session the clerk must replace - expired, full or gone - rather
-     * than only one it could not check, which a later share may get through unchanged.
-     */
-    public static boolean requiresAnotherSession(final ValidationErrors errors) {
-        if (errors == null) {
-            return false;
-        }
-        final List<String> messages = new ArrayList<>();
-        if (errors.getErrorMessages() != null) {
-            messages.addAll(errors.getErrorMessages());
-        }
-        if (errors.getValidationIssues() != null) {
-            errors.getValidationIssues().forEach(issue -> {
-                if (issue.getAffectedOffences() != null) {
-                    issue.getAffectedOffences().forEach(offence -> messages.add(offence.getMessage()));
-                }
-                if (issue.getAffectedDefendants() != null) {
-                    issue.getAffectedDefendants().forEach(defendant -> messages.add(defendant.getMessage()));
-                }
-            });
-        }
-        return messages.stream().anyMatch(message -> EXPIRED_MESSAGE.equals(message) || NOT_AVAILABLE_MESSAGE.equals(message));
     }
 
     /** Whether the check found nothing to report. */
