@@ -402,6 +402,14 @@ final class ClonedValuesFixture {
                 .findFirst().orElseThrow(() -> new AssertionError("case offence missing from shared hearing"));
     }
 
+    /** The application as held on the aggregate's hearing. */
+    CourtApplication aggregateApplication(final int application) {
+        final UUID applicationId = applicationId(application);
+        return momento().getHearing().getCourtApplications().stream()
+                .filter(ca -> ca.getId().equals(applicationId))
+                .findFirst().orElseThrow(() -> new AssertionError("application missing"));
+    }
+
     /** The application offence as held on the aggregate's hearing. */
     Offence aggregateApplicationOffence(final int application, final int offence) {
         return applicationOffence(momento().getHearing(), application, offence);

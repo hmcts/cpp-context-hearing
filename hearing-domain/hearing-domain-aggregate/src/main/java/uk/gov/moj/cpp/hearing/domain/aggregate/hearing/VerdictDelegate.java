@@ -77,7 +77,7 @@ public class VerdictDelegate implements Serializable {
     private void recordEnteredVerdict(final Verdict verdict) {
         if (nonNull(verdict) && nonNull(verdict.getOffenceId())) {
             final Verdict entered = Boolean.TRUE.equals(verdict.getIsDeleted()) ? null : verdict;
-            this.momento.getApplicationOffenceValueHistory().recordEntered(verdict.getOffenceId(), values -> values.withVerdict(entered));
+            this.momento.getApplicationOffenceValueHistory().recordEnteredVerdict(verdict.getOffenceId(), entered);
         }
     }
 
@@ -203,7 +203,6 @@ public class VerdictDelegate implements Serializable {
         return enteredAtThisHearing && ofNullable(this.momento.getHearing().getCourtApplications()).orElse(emptyList()).stream()
                 .filter(ca -> ca.getId().equals(courtApplicationId))
                 .filter(ApplicationClonedValues::isReopenApplication)
-                .anyMatch(ca -> momento.getApplicationOffenceValueHistory().cloned(ca.getId(), offenceId).isPresent()
-                        && !momento.getApplicationOffenceValueHistory().isConvictionDateEntered(ca.getId(), offenceId));
+                .anyMatch(ca -> momento.getApplicationOffenceValueHistory().isConvictionDateAsCloned(ca.getId(), offenceId));
     }
 }

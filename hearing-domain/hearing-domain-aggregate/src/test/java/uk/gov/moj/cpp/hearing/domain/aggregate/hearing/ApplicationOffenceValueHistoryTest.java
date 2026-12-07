@@ -33,7 +33,7 @@ class ApplicationOffenceValueHistoryTest {
     @Test
     void aLaterArrivalNeverOverwrites() {
         history.recordArrival(applicationId, offenceId, arrival);
-        history.recordEntered(offenceId, values -> values.withConvictionDate(null));
+        history.recordEnteredConvictionDate(offenceId, null);
 
         history.recordArrival(applicationId, offenceId, ApplicationOffenceValues.NONE);
 
@@ -48,7 +48,7 @@ class ApplicationOffenceValueHistoryTest {
         history.recordArrival(otherApplicationId, offenceId, arrival);
         final Plea enteredPlea = plea("NOT_GUILTY");
 
-        history.recordEntered(offenceId, values -> values.withPlea(enteredPlea));
+        history.recordEnteredPlea(offenceId, enteredPlea);
 
         final ApplicationOffenceValues expected = arrival.withPlea(enteredPlea);
         assertThat(history.entered(applicationId, offenceId), is(Optional.of(expected)));
@@ -58,7 +58,7 @@ class ApplicationOffenceValueHistoryTest {
 
     @Test
     void anOffenceNotRecordedIsIgnored() {
-        history.recordEntered(offenceId, values -> values.withPlea(plea("NOT_GUILTY")));
+        history.recordEnteredPlea(offenceId, plea("NOT_GUILTY"));
 
         assertThat(history.entered(applicationId, offenceId), is(Optional.empty()));
         assertThat(history.cloned(applicationId, offenceId), is(Optional.empty()));
@@ -67,7 +67,7 @@ class ApplicationOffenceValueHistoryTest {
     @Test
     void enteredResetsToCloned() {
         history.recordArrival(applicationId, offenceId, arrival);
-        history.recordEntered(offenceId, values -> values.withPlea(plea("NOT_GUILTY")));
+        history.recordEnteredPlea(offenceId, plea("NOT_GUILTY"));
 
         history.resetEnteredToCloned(applicationId, offenceId);
 
@@ -89,6 +89,17 @@ class ApplicationOffenceValueHistoryTest {
         history.recordArrival(applicationId, offenceId, arrival);
 
         assertThat(history.isConvictionDateEntered(applicationId, offenceId), is(false));
+    }
+
+    @Test
+    void theConvictionDateIsAsClonedUntilOneIsAddedOrRemovedAtTheHearing() {
+        assertThat(history.isConvictionDateAsCloned(applicationId, offenceId), is(false));
+
+        history.recordArrival(applicationId, offenceId, arrival);
+        assertThat(history.isConvictionDateAsCloned(applicationId, offenceId), is(true));
+
+        history.recordEnteredConvictionDate(offenceId, null);
+        assertThat(history.isConvictionDateAsCloned(applicationId, offenceId), is(false));
     }
 
     @Test

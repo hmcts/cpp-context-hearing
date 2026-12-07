@@ -21,6 +21,7 @@ import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLine;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.HearingState;
+import uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues;
 import uk.gov.moj.cpp.hearing.domain.aggregate.util.CustodyTimeLimitUtil;
 import uk.gov.moj.cpp.hearing.domain.event.HearingAmended;
 import uk.gov.moj.cpp.hearing.domain.event.HearingLocked;
@@ -159,7 +160,7 @@ public class ResultsSharedDelegate implements Serializable {
      */
     private void recordApplicationsJoiningAtShare(final Hearing sharedHearing) {
         ofNullable(sharedHearing).map(Hearing::getCourtApplications).map(Collection::stream).orElseGet(Stream::empty)
-                .forEach(courtApplication -> ApplicationClonedValuesAdjuster.recordArrival(this.momento.getApplicationOffenceValueHistory(), courtApplication));
+                .forEach(this.momento.getApplicationOffenceValueHistory()::recordArrival);
     }
 
     /**
@@ -187,7 +188,7 @@ public class ResultsSharedDelegate implements Serializable {
 
         ofNullable(this.momento.getHearing()).map(Hearing::getCourtApplications).map(Collection::stream).orElseGet(Stream::empty)
                 .filter(courtApplication -> courtApplication.getId().equals(applicationId))
-                .flatMap(ApplicationClonedValuesAdjuster::applicationOffences)
+                .flatMap(ApplicationClonedValues::applicationOffences)
                 .filter(offence -> offence.getId().equals(offenceId))
                 .forEach(offence -> {
                     offence.setPlea(values.getPlea());
@@ -208,8 +209,8 @@ public class ResultsSharedDelegate implements Serializable {
      * hearing-extended re-delivers an application with the values it was cloned with; for a STAT DEC whose outcome
      * the hearing has already shared, the cleared or restored values are re-applied.
      */
-    public Stream<Object> reapplyClonedValuesAdjustment(final UUID hearingId, final UUID applicationId, final ZonedDateTime adjustedTime) {
-        return new ApplicationClonedValuesAdjuster(this.momento).reapply(hearingId, applicationId, adjustedTime)
+    public Stream<Object> reapplyClonedValuesAdjustment(final UUID hearingId, final UUID applicationId) {
+        return new ApplicationClonedValuesAdjuster(this.momento).reapply(hearingId, applicationId)
                 .map(Stream::<Object>of)
                 .orElseGet(Stream::empty);
     }
@@ -681,7 +682,7 @@ public class ResultsSharedDelegate implements Serializable {
         }
 
         final List<ApplicationClonedValuesAdjusted> clonedValuesAdjustments = new ApplicationClonedValuesAdjuster(momento)
-                .adjust(hearingId, hearingDay, sharedTime, hearing, resultLines);
+                .adjust(hearingId, hearingDay, hearing, resultLines);
 
         final List<Target2> updatedFinalTargets = updateApplicationFinalisedFlag(finalTargets.values());
         final ResultsSharedV3.Builder resultsSharedV3Builder = ResultsSharedV3.builder()

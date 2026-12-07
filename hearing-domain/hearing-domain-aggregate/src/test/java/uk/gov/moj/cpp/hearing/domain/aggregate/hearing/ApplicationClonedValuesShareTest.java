@@ -11,6 +11,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.ClonedPleaDate.SAME_DAY_AS_APPLICATION;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.DISM;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.G;
@@ -27,6 +28,7 @@ import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixtur
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.resultsShared;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.toJson;
 
+import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.SubjectType;
@@ -332,7 +334,6 @@ class ApplicationClonedValuesShareTest {
             final JsonNode event = adjusted.get(0);
             assertThat(event.path("hearingId").asText(), is(fixture.hearingId().toString()));
             assertThat(event.path("hearingDay").asText(), is(fixture.hearingDay(0).toString()));
-            assertThat(event.path("sharedTime").isMissingNode(), is(false));
             assertThat(event.path("applicationId").asText(), is(fixture.applicationId(0).toString()));
             assertThat(event.path("applicationTypeCode").asText(), is(STAT_DEC));
             assertThat(event.path("adjustment").asText(), is("CLEARED"));
@@ -340,14 +341,14 @@ class ApplicationClonedValuesShareTest {
             assertThat(event.path("offences").size(), is(2));
 
             final JsonNode first = offenceEntry(event, fixture.offenceId(0, 0));
-            assertThat(fieldsChanged(first), containsInAnyOrder("verdict", "convictionDate"));
+            assertThat(changedFields(first), containsInAnyOrder("verdict", "convictionDate"));
             assertThat(first.path("previous").path("verdict").isMissingNode(), is(false));
             assertThat(first.path("previous").path("convictionDate").asText(), is(fixture.originalConvictionDate().toString()));
             assertThat(first.path("adjusted").path("plea").path("pleaValue").asText(), is(NOT_GUILTY));
             assertThat(first.path("adjusted").path("verdict").isMissingNode() || first.path("adjusted").path("verdict").isNull(), is(true));
 
             final JsonNode second = offenceEntry(event, fixture.offenceId(0, 1));
-            assertThat(fieldsChanged(second), containsInAnyOrder("plea", "verdict", "convictionDate"));
+            assertThat(changedFields(second), containsInAnyOrder("plea", "verdict", "convictionDate"));
             assertThat(second.path("previous").path("plea").path("pleaValue").asText(), is(GUILTY));
         }
 
@@ -402,7 +403,7 @@ class ApplicationClonedValuesShareTest {
             final List<JsonNode> adjusted = clonedValuesAdjusted(events);
             assertThat(adjusted, hasSize(1));
             assertThat(adjusted.get(0).path("adjustment").asText(), is("CLEARED"));
-            assertThat(fieldsChanged(offenceEntry(adjusted.get(0), fixture.offenceId(0, 0))), containsInAnyOrder("plea", "verdict", "convictionDate"));
+            assertThat(changedFields(offenceEntry(adjusted.get(0), fixture.offenceId(0, 0))), containsInAnyOrder("plea", "verdict", "convictionDate"));
         }
 
         @Test
@@ -434,12 +435,16 @@ class ApplicationClonedValuesShareTest {
         }
 
         @Test
-        void grantedStatDecWithNothingClonedLeftToClearAppendsNoEvent() {
+        void grantAfterAdviserEnteredNotGuiltyPleaAndVerdictAppendsNoEventAndSharesApplicationUnchanged() {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             fixture.enterPlea(0, 0, NOT_GUILTY);
             fixture.enterVerdict(0, 0, NOT_GUILTY);
+            final CourtApplication beforeShare = fixture.aggregateApplication(0);
 
-            assertThat(clonedValuesAdjusted(fixture.share(singletonList(fixture.applicationResult(0, G)))), is(empty()));
+            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
+
+            assertThat(clonedValuesAdjusted(events), is(empty()));
+            assertThat(resultsShared(events).getHearing().getCourtApplications().get(0), is(sameInstance(beforeShare)));
         }
 
         @Test
@@ -490,9 +495,14 @@ class ApplicationClonedValuesShareTest {
         throw new AssertionError("no offence entry for " + offenceId);
     }
 
-    private static List<String> fieldsChanged(final JsonNode entry) {
+    /** The fields whose value differs between the entry's previous and adjusted values. */
+    private static List<String> changedFields(final JsonNode entry) {
         final List<String> fields = new ArrayList<>();
-        entry.path("fieldsChanged").forEach(field -> fields.add(field.asText()));
+        for (final String field : List.of("plea", "verdict", "convictionDate")) {
+            if (!entry.path("previous").path(field).equals(entry.path("adjusted").path(field))) {
+                fields.add(field);
+            }
+        }
         return fields;
     }
 

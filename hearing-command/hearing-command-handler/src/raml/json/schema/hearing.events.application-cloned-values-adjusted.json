@@ -10,9 +10,6 @@
     "hearingDay": {
       "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/datePattern"
     },
-    "sharedTime": {
-      "type": "string"
-    },
     "applicationId": {
       "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
     },
@@ -39,7 +36,6 @@
   "required": [
     "hearingId",
     "hearingDay",
-    "sharedTime",
     "applicationId",
     "adjustment",
     "resultDefinitionId",
@@ -53,13 +49,6 @@
         "offenceId": {
           "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
         },
-        "fieldsChanged": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": ["plea", "verdict", "convictionDate"]
-          }
-        },
         "previous": {
           "$ref": "#/definitions/offenceValues"
         },
@@ -69,7 +58,6 @@
       },
       "required": [
         "offenceId",
-        "fieldsChanged",
         "previous",
         "adjusted"
       ],

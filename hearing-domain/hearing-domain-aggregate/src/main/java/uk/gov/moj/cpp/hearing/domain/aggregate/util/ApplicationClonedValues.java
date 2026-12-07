@@ -1,13 +1,17 @@
 package uk.gov.moj.cpp.hearing.domain.aggregate.util;
 
 import static java.util.Objects.nonNull;
+import static java.util.Optional.ofNullable;
 
 import uk.gov.justice.core.courts.CourtApplication;
+import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.Verdict;
 
+import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Plea, verdict and conviction date cloned onto an application's offences from the concluded case. Answers
@@ -45,6 +49,14 @@ public final class ApplicationClonedValues {
 
     public static String applicationTypeCode(final CourtApplication courtApplication) {
         return nonNull(courtApplication) && nonNull(courtApplication.getType()) ? courtApplication.getType().getCode() : null;
+    }
+
+    /**
+     * The offences on the application's cases (not court-order offences).
+     */
+    public static Stream<Offence> applicationOffences(final CourtApplication courtApplication) {
+        return ofNullable(courtApplication.getCourtApplicationCases()).map(Collection::stream).orElseGet(Stream::empty)
+                .flatMap(courtApplicationCase -> ofNullable(courtApplicationCase.getOffences()).map(Collection::stream).orElseGet(Stream::empty));
     }
 
     /**
