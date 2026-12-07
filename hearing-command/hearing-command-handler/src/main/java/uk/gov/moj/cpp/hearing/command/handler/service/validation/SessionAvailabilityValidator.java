@@ -258,6 +258,31 @@ public class SessionAvailabilityValidator {
         return titles;
     }
 
+    /**
+     * Whether the check blocked a session the clerk must replace - expired, full or gone - rather
+     * than only one it could not check, which a later share may get through unchanged.
+     */
+    public static boolean requiresAnotherSession(final ValidationErrors errors) {
+        if (errors == null) {
+            return false;
+        }
+        final List<String> messages = new ArrayList<>();
+        if (errors.getErrorMessages() != null) {
+            messages.addAll(errors.getErrorMessages());
+        }
+        if (errors.getValidationIssues() != null) {
+            errors.getValidationIssues().forEach(issue -> {
+                if (issue.getAffectedOffences() != null) {
+                    issue.getAffectedOffences().forEach(offence -> messages.add(offence.getMessage()));
+                }
+                if (issue.getAffectedDefendants() != null) {
+                    issue.getAffectedDefendants().forEach(defendant -> messages.add(defendant.getMessage()));
+                }
+            });
+        }
+        return messages.stream().anyMatch(message -> EXPIRED_MESSAGE.equals(message) || NOT_AVAILABLE_MESSAGE.equals(message));
+    }
+
     /** Whether the check found nothing to report. */
     public static boolean isEmpty(final ValidationErrors errors) {
         return (errors.getValidationIssues() == null || errors.getValidationIssues().isEmpty())

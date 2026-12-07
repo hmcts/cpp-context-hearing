@@ -1,6 +1,7 @@
 package uk.gov.moj.cpp.hearing.domain.event.result;
 
 import uk.gov.justice.domain.annotation.Event;
+import uk.gov.moj.cpp.hearing.domain.HearingState;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
 
@@ -29,6 +30,10 @@ public class ResultsValidationFailed implements Serializable {
     private ValidationErrors errors;
     private List<ValidationIssue> warnings;
     private Integer processingTimeMs;
+    // Set only when the failed share reopened an approved amendment for editing: the state the
+    // hearing is now in and who holds its lock, so the screen can unlock together with the message.
+    private HearingState hearingState;
+    private UUID amendedByUserId;
 
     @JsonCreator
     private ResultsValidationFailed(
@@ -42,7 +47,9 @@ public class ResultsValidationFailed implements Serializable {
             @JsonProperty("isValid") final boolean isValid,
             @JsonProperty("errors") final ValidationErrors errors,
             @JsonProperty("warnings") final List<ValidationIssue> warnings,
-            @JsonProperty("processingTimeMs") final Integer processingTimeMs) {
+            @JsonProperty("processingTimeMs") final Integer processingTimeMs,
+            @JsonProperty("hearingState") final HearingState hearingState,
+            @JsonProperty("amendedByUserId") final UUID amendedByUserId) {
         this.hearingId = hearingId;
         this.hearingDay = hearingDay;
         this.userId = userId;
@@ -54,6 +61,8 @@ public class ResultsValidationFailed implements Serializable {
         this.errors = errors;
         this.warnings = warnings;
         this.processingTimeMs = processingTimeMs;
+        this.hearingState = hearingState;
+        this.amendedByUserId = amendedByUserId;
     }
 
     public ResultsValidationFailed() {
@@ -104,6 +113,14 @@ public class ResultsValidationFailed implements Serializable {
         return processingTimeMs;
     }
 
+    public HearingState getHearingState() {
+        return hearingState;
+    }
+
+    public UUID getAmendedByUserId() {
+        return amendedByUserId;
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -121,6 +138,8 @@ public class ResultsValidationFailed implements Serializable {
         private ValidationErrors errors;
         private List<ValidationIssue> warnings;
         private Integer processingTimeMs;
+        private HearingState hearingState;
+        private UUID amendedByUserId;
 
         public Builder withHearingId(final UUID hearingId) {
             this.hearingId = hearingId;
@@ -177,9 +196,19 @@ public class ResultsValidationFailed implements Serializable {
             return this;
         }
 
+        public Builder withHearingState(final HearingState hearingState) {
+            this.hearingState = hearingState;
+            return this;
+        }
+
+        public Builder withAmendedByUserId(final UUID amendedByUserId) {
+            this.amendedByUserId = amendedByUserId;
+            return this;
+        }
+
         public ResultsValidationFailed build() {
             return new ResultsValidationFailed(hearingId, hearingDay, userId, validationId, timestamp, mode,
-                    rulesEvaluated, isValid, errors, warnings, processingTimeMs);
+                    rulesEvaluated, isValid, errors, warnings, processingTimeMs, hearingState, amendedByUserId);
         }
     }
 }

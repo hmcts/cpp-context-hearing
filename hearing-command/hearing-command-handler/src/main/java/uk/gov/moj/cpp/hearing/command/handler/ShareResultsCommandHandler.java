@@ -29,12 +29,14 @@ import uk.gov.moj.cpp.hearing.command.result.UpdateResultLinesStatusCommand;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ResultsValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.SessionAvailabilityValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ValidationRequestMapper;
+import uk.gov.moj.cpp.hearing.domain.HearingState;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationRequest;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationResponse;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
 import uk.gov.moj.cpp.hearing.domain.aggregate.ApplicationAggregate;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
+import uk.gov.moj.cpp.hearing.domain.event.HearingAmended;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsValidationFailed;
 
 import java.time.format.DateTimeFormatter;
@@ -225,8 +227,23 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
 
         if (!Boolean.TRUE.equals(validationResponse.getIsValid())) {
             LOGGER.info("Share blocked by validation errors for hearing {}", command.getHearingId());
-            final ResultsValidationFailed failedEvent = buildValidationFailedEvent(command, userIdString, validationResponse);
-            eventStream.append(Stream.of(failedEvent).map(enveloper.withMetadataFrom(envelope)));
+            // An approved amendment cannot be edited, so one refused for something only an edit can
+            // fix is reopened here, and the failure says so: the screen unlocks with the message.
+            final boolean resultsMustChange = SessionAvailabilityValidator.requiresAnotherSession(sessionErrors)
+                    || (shareBlocking && !Boolean.TRUE.equals(resultsValidation.getIsValid()));
+            final List<Object> reopened = resultsMustChange
+                    ? hearingAggregate.reopenAmendmentBlockedAtShare(command.getHearingId(), userId).toList()
+                    : List.of();
+            final HearingAmended reopenedAs = reopened.stream()
+                    .filter(HearingAmended.class::isInstance).map(HearingAmended.class::cast)
+                    .findFirst().orElse(null);
+            if (reopenedAs != null) {
+                LOGGER.info("Reopened the approved amendment of hearing {} for user {}: share blocked", command.getHearingId(), userIdString);
+            }
+            final ResultsValidationFailed failedEvent = buildValidationFailedEvent(command, userIdString, validationResponse,
+                    reopenedAs != null ? reopenedAs.getNewHearingState() : null,
+                    reopenedAs != null ? reopenedAs.getUserId() : null);
+            eventStream.append(Stream.concat(reopened.stream(), Stream.of(failedEvent)).map(enveloper.withMetadataFrom(envelope)));
             return;
         }
 
@@ -295,7 +312,9 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
 
     private ResultsValidationFailed buildValidationFailedEvent(final ShareDaysResultsCommand command,
                                                                   final String userId,
-                                                                  final DraftValidationResponse validationResponse) {
+                                                                  final DraftValidationResponse validationResponse,
+                                                                  final HearingState reopenedState,
+                                                                  final UUID reopenedForUserId) {
         return ResultsValidationFailed.builder()
                 .withHearingId(command.getHearingId())
                 .withHearingDay(command.getHearingDay())
@@ -312,6 +331,8 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
                 .withWarnings(validationResponse.getWarnings() != null
                         ? validationResponse.getWarnings() : List.of())
                 .withProcessingTimeMs(validationResponse.getProcessingTimeMs())
+                .withHearingState(reopenedState)
+                .withAmendedByUserId(reopenedForUserId)
                 .build();
     }
 

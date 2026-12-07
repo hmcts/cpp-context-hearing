@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
@@ -73,6 +74,7 @@ import uk.gov.moj.cpp.hearing.command.result.ShareResultsCommand;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLine;
 import uk.gov.moj.cpp.hearing.domain.HearingState;
+import uk.gov.moj.cpp.hearing.domain.event.HearingAmended;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselAdded;
 import uk.gov.moj.cpp.hearing.domain.event.DefendantDetailsUpdated;
@@ -126,7 +128,7 @@ public class ShareResultsCommandHandlerTest {
     private static UUID metadataId;
     private static ZonedDateTime sharedTime;
     @Spy
-    private final Enveloper enveloper = createEnveloperWithEvents(ResultsShared.class, SaveDraftResultFailed.class, ResultsValidationFailed.class);
+    private final Enveloper enveloper = createEnveloperWithEvents(ResultsShared.class, SaveDraftResultFailed.class, ResultsValidationFailed.class, HearingAmended.class);
     private DefendantDetailsUpdated defendantDetailsUpdated;
     @InjectMocks
     private ShareResultsCommandHandler shareResultsCommandHandler;
@@ -808,6 +810,62 @@ public class ShareResultsCommandHandlerTest {
         assertThat(event.getErrors().getErrorMessages(), is(List.of()));
     }
 
+    // An approved amendment cannot be edited, so a share refused for a session the clerk must replace
+    // reopens it - in the same append, ahead of the failure, which carries the state it is now in.
+    @Test
+    public void shouldReopenAnApprovedAmendmentWhenASessionMustBeReplaced() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        final UUID userId = randomUUID();
+        final HearingAggregate aggregate = givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(aggregate.reopenAmendmentBlockedAtShare(command.getHearingId(), userId))
+                .thenReturn(Stream.of(new HearingAmended(command.getHearingId(), userId, HearingState.SHARED_AMEND_LOCKED_USER_ERROR)));
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command, userId));
+
+        final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();
+        assertThat(appended.stream().map(e -> e.metadata().name()).toList(),
+                is(List.of("hearing.event.amended", "hearing.events.results-validation-failed")));
+        final ResultsValidationFailed event = validationFailedEventFrom(appended.stream());
+        assertThat(event.getHearingState(), is(HearingState.SHARED_AMEND_LOCKED_USER_ERROR));
+        assertThat(event.getAmendedByUserId(), is(userId));
+    }
+
+    // A session courtscheduler could not check may get through a later share unchanged: no reopening.
+    @Test
+    public void shouldNotReopenWhenASessionCouldOnlyNotBeChecked() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        final HearingAggregate aggregate = givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors()
+                .validationIssues(List.of())
+                .errorMessages(List.of(SessionAvailabilityValidator.NOT_CHECKED_MESSAGE)));
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
+
+        verify(aggregate, never()).reopenAmendmentBlockedAtShare(any(), any());
+        final ResultsValidationFailed event = validationFailedEventFrom(verifyAppendAndGetArgumentFrom(hearingEventStream));
+        assertThat(event.getHearingState(), is((HearingState) null));
+        assertThat(event.getAmendedByUserId(), is((UUID) null));
+    }
+
+    // Nothing to reopen (the hearing was not VALIDATED): the failure is raised as before, without a state.
+    @Test
+    public void shouldRaiseTheFailureWithoutAStateWhenNothingWasReopened() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
+
+        final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();
+        assertThat(appended.stream().map(e -> e.metadata().name()).toList(),
+                is(List.of("hearing.events.results-validation-failed")));
+        assertThat(validationFailedEventFrom(appended.stream()).getHearingState(), is((HearingState) null));
+    }
+
     private ShareDaysResultsCommand shareDaysCommand() {
         final ShareDaysResultsCommand command = TestTemplates.ShareResultsCommandTemplates
                 .standardShareResultsPerDaysCommandTemplate(initiateHearingCommand.getHearing().getId())
@@ -825,8 +883,12 @@ public class ShareResultsCommandHandlerTest {
     }
 
     private JsonEnvelope shareDaysEnvelope(final ShareDaysResultsCommand command) {
+        return shareDaysEnvelope(command, randomUUID());
+    }
+
+    private JsonEnvelope shareDaysEnvelope(final ShareDaysResultsCommand command, final UUID userId) {
         return envelopeFrom(
-                metadataOf(metadataId, "hearing.command.share-days-results").withUserId(randomUUID().toString()),
+                metadataOf(metadataId, "hearing.command.share-days-results").withUserId(userId.toString()),
                 objectToJsonObjectConverter.convert(command));
     }
 

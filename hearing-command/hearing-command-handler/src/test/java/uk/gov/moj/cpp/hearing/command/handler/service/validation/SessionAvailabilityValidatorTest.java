@@ -26,6 +26,8 @@ import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.justice.services.core.dispatcher.SystemUserProvider;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
+import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.AffectedDefendant;
+import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.AffectedOffence;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
 
@@ -225,6 +227,30 @@ class SessionAvailabilityValidatorTest {
 
         assertThat(SessionAvailabilityValidator.isEmpty(errors), is(true));
         verify(httpClient, never()).execute(any());
+    }
+
+    @Test
+    void anExpiredOrUnavailableSessionMustBeReplaced() {
+        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()
+                .errorMessages(List.of(EXPIRED_MESSAGE)).validationIssues(List.of())), is(true));
+        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()
+                .errorMessages(List.of())
+                .validationIssues(List.of(new ValidationIssue()
+                        .affectedOffences(List.of(new AffectedOffence().offenceId("off-1").message(NOT_AVAILABLE_MESSAGE)))))), is(true));
+        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()
+                .errorMessages(List.of())
+                .validationIssues(List.of(new ValidationIssue()
+                        .affectedDefendants(List.of(new AffectedDefendant().defendantId("def-1").message(EXPIRED_MESSAGE)))))), is(true));
+    }
+
+    @Test
+    void aSessionThatCouldNotBeCheckedNeedNotBeReplaced() {
+        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()
+                .errorMessages(List.of(NOT_CHECKED_MESSAGE))
+                .validationIssues(List.of(new ValidationIssue()
+                        .affectedOffences(List.of(new AffectedOffence().offenceId("off-1").message(NOT_CHECKED_MESSAGE)))))), is(false));
+        assertThat(SessionAvailabilityValidator.requiresAnotherSession(new ValidationErrors()), is(false));
+        assertThat(SessionAvailabilityValidator.requiresAnotherSession(null), is(false));
     }
 
     private void answers(final String body) throws IOException {
