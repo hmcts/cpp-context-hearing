@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.hearing.persist.entity.ha;
 
+import java.time.ZonedDateTime;
 import java.util.UUID;
 
 import javax.persistence.Column;
@@ -16,6 +17,9 @@ public class CustodialEstablishment {
 
     @Column(name = "custodial_establishment_name")
     private String name;
+
+    @Column(name = "custodial_establishment_last_updated")
+    private ZonedDateTime lastUpdated;
 
 
     public CustodialEstablishment() {
@@ -46,6 +50,15 @@ public class CustodialEstablishment {
 
     public CustodialEstablishment setName(String name) {
         this.name = name;
+        return this;
+    }
+
+    public ZonedDateTime getLastUpdated() {
+        return lastUpdated;
+    }
+
+    public CustodialEstablishment setLastUpdated(ZonedDateTime lastUpdated) {
+        this.lastUpdated = lastUpdated;
         return this;
     }
 

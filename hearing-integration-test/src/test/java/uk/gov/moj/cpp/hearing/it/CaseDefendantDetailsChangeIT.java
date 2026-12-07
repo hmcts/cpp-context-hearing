@@ -1,5 +1,7 @@
 package uk.gov.moj.cpp.hearing.it;
 
+import static java.time.ZoneOffset.UTC;
+import static java.util.Optional.ofNullable;
 import static org.hamcrest.CoreMatchers.is;
 import static uk.gov.justice.core.courts.HearingLanguage.ENGLISH;
 import static uk.gov.justice.core.courts.JurisdictionType.CROWN;
@@ -25,18 +27,20 @@ import uk.gov.justice.core.courts.Organisation;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.ProsecutionCase;
-import uk.gov.justice.progression.events.CaseDefendantDetails;
 import uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDetailsResponse;
 import uk.gov.moj.cpp.hearing.test.CommandHelpers.CaseDefendantDetailsHelper;
 import uk.gov.moj.cpp.hearing.test.CommandHelpers.InitiateHearingCommandHelper;
 import uk.gov.moj.cpp.hearing.test.CoreTestTemplates;
 
-import java.util.function.Consumer;
+import java.time.Instant;
+import java.time.ZonedDateTime;
 
 import org.junit.jupiter.api.Test;
 
 public class CaseDefendantDetailsChangeIT extends AbstractIT {
+
+    private static final ZonedDateTime CUSTODIAL_ESTABLISHMENT_LAST_UPDATED = ZonedDateTime.of(2026, 3, 1, 9, 15, 30, 0, UTC);
 
     @Test
     public void updateCaseDefendantDetails_shouldUpdateDefendant_givenResultNotShared() throws Exception {
@@ -54,6 +58,7 @@ public class CaseDefendantDetailsChangeIT extends AbstractIT {
                 with(caseDefendantDetailsChangedCommandTemplate(), template -> {
                             template.getDefendants().get(0).setId(hearingOne.getFirstDefendantForFirstCase().getId());
                             template.getDefendants().get(0).setProsecutionCaseId(hearingOne.getFirstDefendantForFirstCase().getProsecutionCaseId());
+                            template.getDefendants().get(0).getPersonDefendant().getCustodialEstablishment().setLastUpdated(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED);
                         }
                 )));
 
@@ -95,6 +100,8 @@ public class CaseDefendantDetailsChangeIT extends AbstractIT {
                                                 .with(PersonDefendant::getPerceivedBirthYear, is(defendantUpdates.getFirstDefendant().getPersonDefendant().getPerceivedBirthYear()))
                                                 .with(PersonDefendant::getCustodialEstablishment, isBean(CustodialEstablishment.class)
                                                         .with(CustodialEstablishment::getId, is(defendantUpdates.getFirstDefendant().getPersonDefendant().getCustodialEstablishment().getId()))
+                                                        .with(CustodialEstablishment::getName, is(defendantUpdates.getFirstDefendant().getPersonDefendant().getCustodialEstablishment().getName()))
+                                                        .with(CaseDefendantDetailsChangeIT::lastUpdatedInstant, is(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED.toInstant()))
                                                 )
                                                 .with(PersonDefendant::getPersonDetails, isBean(Person.class)
                                                         .with(Person::getFirstName, is(defendantUpdates.getFirstDefendant().getPersonDefendant().getPersonDetails().getFirstName()))
@@ -165,6 +172,10 @@ public class CaseDefendantDetailsChangeIT extends AbstractIT {
                                                                         .with(ContactNumber::getWork, is(contactNumber.getWork()))
                                                                         .with(ContactNumber::getSecondaryEmail, is(contactNumber.getSecondaryEmail())))))))
                                 )))));
+    }
+
+    private static Instant lastUpdatedInstant(final CustodialEstablishment custodialEstablishment) {
+        return ofNullable(custodialEstablishment.getLastUpdated()).map(ZonedDateTime::toInstant).orElse(null);
     }
 
 }
