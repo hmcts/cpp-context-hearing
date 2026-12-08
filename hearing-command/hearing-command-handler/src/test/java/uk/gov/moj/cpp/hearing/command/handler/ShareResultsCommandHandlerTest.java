@@ -870,6 +870,40 @@ public class ShareResultsCommandHandlerTest {
         assertThat(event.getBookingsToReplace(), is(List.of()));
     }
 
+    // A blocking results-validation failure can only be fixed by changing the results too, so it
+    // reopens an approved amendment just as a session to replace does - with no bookings named.
+    @Test
+    public void shouldReopenAnApprovedAmendmentWhenABlockingValidationFails() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        final UUID amendingUserId = randomUUID();
+        final HearingAggregate aggregate = givenTheHearing();
+        when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse()
+                .isValid(false)
+                .errors(new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(new ValidationIssue()
+                        .ruleId("RULE1")
+                        .severity(ValidationIssue.SeverityEnum.ERROR)
+                        .affectedResultCodes(List.of())
+                        .affectedOffences(List.of(new AffectedOffence().offenceId("off-1").offenceTitle("Offence 1").message("Validation error")))
+                        .affectedDefendants(List.of())
+                        .validationLevel(ValidationIssue.ValidationLevelEnum.OFFENCE))))
+                .warnings(List.of()));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionsHeld());
+        when(aggregate.reopenAmendmentBlockedAtShare(command.getHearingId()))
+                .thenReturn(Stream.of(new HearingAmended(command.getHearingId(), amendingUserId, HearingState.SHARED_AMEND_LOCKED_USER_ERROR)));
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
+
+        final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();
+        assertThat(appended.stream().map(e -> e.metadata().name()).toList(),
+                is(List.of("hearing.event.amended", "hearing.events.results-validation-failed")));
+        final ResultsValidationFailed event = validationFailedEventFrom(appended.stream());
+        assertThat(event.getHearingState(), is(HearingState.SHARED_AMEND_LOCKED_USER_ERROR));
+        assertThat(event.getAmendedByUserId(), is(amendingUserId));
+        assertThat(event.getBookingsToReplace(), is(List.of()));
+        assertThat(event.getErrors().getValidationIssues().stream().map(ValidationIssue::getRuleId).toList(), is(List.of("RULE1")));
+    }
+
     private ShareDaysResultsCommand shareDaysCommand() {
         final ShareDaysResultsCommand command = TestTemplates.ShareResultsCommandTemplates
                 .standardShareResultsPerDaysCommandTemplate(initiateHearingCommand.getHearing().getId())

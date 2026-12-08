@@ -362,29 +362,34 @@ public class ShareResultsV2IT extends AbstractIT {
 
         final UUID approvingUserId = randomUUID();
         givenAUserHasLoggedInAsACourtClerk(approvingUserId);
-        approveAmendments(hearing, share.hearingDay(), approvingUserId);
-        pollHearingState(hearing, VALIDATED, amendingUserId);
+        try {
+            approveAmendments(hearing, share.hearingDay(), approvingUserId);
+            pollHearingState(hearing, VALIDATED, amendingUserId);
 
-        // the session has gone since; the approver presses Share
-        stubBookingStatus(bookingId, "EXPIRED", false);
-        try (final Utilities.EventListener amended = listenFor("hearing.event.amended", "hearing.event")
-                .withFilter(isJson(withJsonPath("$.hearingId", is(hearing.getId().toString()))));
-             final Utilities.EventListener validationFailedListener = listenFor("public.hearing.results-validation-failed")
-                     .withFilter(isJson(withJsonPath("$.hearingId", is(hearing.getId().toString()))))) {
+            // the session has gone since; the approver presses Share
+            stubBookingStatus(bookingId, "EXPIRED", false);
+            try (final Utilities.EventListener amended = listenFor("hearing.event.amended", "hearing.event")
+                    .withFilter(isJson(withJsonPath("$.hearingId", is(hearing.getId().toString()))));
+                 final Utilities.EventListener validationFailedListener = listenFor("public.hearing.results-validation-failed")
+                         .withFilter(isJson(withJsonPath("$.hearingId", is(hearing.getId().toString()))))) {
 
-            shareDaysResultWithCourtClerk(hearing, share.targets(), share.hearingDay());
+                shareDaysResultWithCourtClerk(hearing, share.targets(), share.hearingDay());
 
-            final JsonPath reopened = amended.waitFor();
-            assertThat(reopened.getString("userId"), is(amendingUserId.toString()));
-            assertThat(reopened.getString("newHearingState"), is(SHARED_AMEND_LOCKED_USER_ERROR.toString()));
+                final JsonPath reopened = amended.waitFor();
+                assertThat(reopened.getString("userId"), is(amendingUserId.toString()));
+                assertThat(reopened.getString("newHearingState"), is(SHARED_AMEND_LOCKED_USER_ERROR.toString()));
 
-            final JsonPath validationFailed = validationFailedListener.waitFor();
-            assertThat(validationFailed.getString("hearingState"), is(SHARED_AMEND_LOCKED_USER_ERROR.toString()));
-            assertThat(validationFailed.getString("amendedByUserId"), is(amendingUserId.toString()));
-            assertThat(validationFailed.getList("bookingsToReplace"), is(List.of(bookingId)));
+                final JsonPath validationFailed = validationFailedListener.waitFor();
+                assertThat(validationFailed.getString("hearingState"), is(SHARED_AMEND_LOCKED_USER_ERROR.toString()));
+                assertThat(validationFailed.getString("amendedByUserId"), is(amendingUserId.toString()));
+                assertThat(validationFailed.getList("bookingsToReplace"), is(List.of(bookingId)));
+            }
+            // the view store follows, so a reload - or anyone else - sees it reopened for the amender
+            pollHearingState(hearing, SHARED_AMEND_LOCKED_USER_ERROR, amendingUserId);
+        } finally {
+            // the logged-in user is per thread and outlives the test: hand it back to the amender
+            givenAUserHasLoggedInAsACourtClerk(amendingUserId);
         }
-        // the view store follows, so a reload - or anyone else - sees it reopened for the amender
-        pollHearingState(hearing, SHARED_AMEND_LOCKED_USER_ERROR, amendingUserId);
     }
 
     private void pollHearingState(final Hearing hearing, final HearingState hearingState, final UUID amendedByUserId) {

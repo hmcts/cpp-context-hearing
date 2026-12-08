@@ -98,13 +98,8 @@ public class SessionAvailabilityValidator {
     }
 
     /**
-     * @return the sessions that block the share, as validation issues and error messages; both empty
-     *         when every session is held or no line carries a booking
+     * @return the sessions that block the share, and the bookings among them that need another session
      */
-    public ValidationErrors validate(final List<SharedResultsCommandResultLineV2> resultLines, final Hearing hearing) {
-        return check(resultLines, hearing).errors();
-    }
-
     public Result check(final List<SharedResultsCommandResultLineV2> resultLines, final Hearing hearing) {
         final Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking = linesByBooking(resultLines);
         if (linesByBooking.isEmpty()) {

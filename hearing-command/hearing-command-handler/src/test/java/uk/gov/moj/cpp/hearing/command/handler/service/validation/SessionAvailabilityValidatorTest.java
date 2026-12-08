@@ -82,7 +82,7 @@ class SessionAvailabilityValidatorTest {
 
     @Test
     void asksNothingWhenNoLineCarriesABooking() throws Exception {
-        final ValidationErrors errors = validator.validate(List.of(offenceLine(offence.getId(), null)), hearing);
+        final ValidationErrors errors = validator.check(List.of(offenceLine(offence.getId(), null)), hearing).errors();
 
         assertThat(SessionAvailabilityValidator.isEmpty(errors), is(true));
         verify(httpClient, never()).execute(any());
@@ -97,8 +97,8 @@ class SessionAvailabilityValidatorTest {
                   {"bookingId":"bk-held","safeToShare":true,"status":"RESERVED"},
                   {"bookingId":"4b778972","safeToShare":true,"status":"SURPLUS"}]}""");
 
-        final ValidationErrors errors = validator.validate(
-                List.of(offenceLine(offence.getId(), "bk-held"), offenceLine(randomUUID(), "4b778972")), hearing);
+        final ValidationErrors errors = validator.check(
+                List.of(offenceLine(offence.getId(), "bk-held"), offenceLine(randomUUID(), "4b778972")), hearing).errors();
 
         assertThat(SessionAvailabilityValidator.isEmpty(errors), is(true));
     }
@@ -107,7 +107,7 @@ class SessionAvailabilityValidatorTest {
     void asksAsTheSystemUserAndReBooksAnExpiredHold() throws Exception {
         answers("{\"bookings\":[{\"bookingId\":\"bk-1\",\"safeToShare\":true,\"status\":\"REBOOKED\"}]}");
 
-        validator.validate(List.of(offenceLine(offence.getId(), "bk-1")), hearing);
+        validator.check(List.of(offenceLine(offence.getId(), "bk-1")), hearing);
 
         final ArgumentCaptor<HttpPost> post = ArgumentCaptor.forClass(HttpPost.class);
         verify(httpClient).execute(post.capture());
@@ -123,7 +123,7 @@ class SessionAvailabilityValidatorTest {
     void reportsAnExpiredSessionAgainstTheOffenceThatPickedIt() throws Exception {
         answers("{\"bookings\":[{\"bookingId\":\"bk-1\",\"safeToShare\":false,\"status\":\"EXPIRED\"}]}");
 
-        final ValidationErrors errors = validator.validate(List.of(offenceLine(offence.getId(), "bk-1")), hearing);
+        final ValidationErrors errors = validator.check(List.of(offenceLine(offence.getId(), "bk-1")), hearing).errors();
 
         assertThat(errors.getValidationIssues(), hasSize(1));
         final ValidationIssue issue = errors.getValidationIssues().get(0);
@@ -142,7 +142,7 @@ class SessionAvailabilityValidatorTest {
     void tellsAReleasedSessionFromAnExpiredOne() throws Exception {
         answers("{\"bookings\":[{\"bookingId\":\"bk-1\",\"safeToShare\":false,\"status\":\"RELEASED\"}]}");
 
-        final ValidationErrors errors = validator.validate(List.of(offenceLine(offence.getId(), "bk-1")), hearing);
+        final ValidationErrors errors = validator.check(List.of(offenceLine(offence.getId(), "bk-1")), hearing).errors();
 
         assertThat(errors.getValidationIssues().get(0).getAffectedOffences().get(0).getMessage(), is(NOT_AVAILABLE_MESSAGE));
     }
@@ -152,8 +152,8 @@ class SessionAvailabilityValidatorTest {
         answers("{\"bookings\":[{\"bookingId\":\"bk-1\",\"safeToShare\":false,\"status\":\"EXPIRED\"}]}");
         final UUID otherOffence = randomUUID();
 
-        final ValidationErrors errors = validator.validate(
-                List.of(offenceLine(offence.getId(), "bk-1"), offenceLine(otherOffence, "bk-1")), hearing);
+        final ValidationErrors errors = validator.check(
+                List.of(offenceLine(offence.getId(), "bk-1"), offenceLine(otherOffence, "bk-1")), hearing).errors();
 
         assertThat(errors.getValidationIssues().get(0).getAffectedOffences().stream().map(o -> o.getOffenceId()).toList(),
                 containsInAnyOrder(offence.getId().toString(), otherOffence.toString()));
@@ -164,7 +164,7 @@ class SessionAvailabilityValidatorTest {
     void blocksEveryBookedLineWhenCourtschedulerCannotBeReached() throws Exception {
         when(httpClient.execute(any(HttpPost.class))).thenThrow(new IOException("Connection refused"));
 
-        final ValidationErrors errors = validator.validate(List.of(offenceLine(offence.getId(), "bk-1")), hearing);
+        final ValidationErrors errors = validator.check(List.of(offenceLine(offence.getId(), "bk-1")), hearing).errors();
 
         assertThat(errors.getValidationIssues().get(0).getAffectedOffences().get(0).getMessage(), is(NOT_CHECKED_MESSAGE));
     }
@@ -173,7 +173,7 @@ class SessionAvailabilityValidatorTest {
     void blocksWhenCourtschedulerAnswersWithAnError() throws Exception {
         answers(503, "");
 
-        final ValidationErrors errors = validator.validate(List.of(offenceLine(offence.getId(), "bk-1")), hearing);
+        final ValidationErrors errors = validator.check(List.of(offenceLine(offence.getId(), "bk-1")), hearing).errors();
 
         assertThat(errors.getValidationIssues().get(0).getAffectedOffences().get(0).getMessage(), is(NOT_CHECKED_MESSAGE));
     }
@@ -182,7 +182,7 @@ class SessionAvailabilityValidatorTest {
     void blocksABookingCourtschedulerLeftOutOfItsAnswer() throws Exception {
         answers("{\"bookings\":[]}");
 
-        final ValidationErrors errors = validator.validate(List.of(offenceLine(offence.getId(), "bk-1")), hearing);
+        final ValidationErrors errors = validator.check(List.of(offenceLine(offence.getId(), "bk-1")), hearing).errors();
 
         assertThat(errors.getValidationIssues().get(0).getAffectedOffences().get(0).getMessage(), is(NOT_CHECKED_MESSAGE));
     }
@@ -193,7 +193,7 @@ class SessionAvailabilityValidatorTest {
         answers("{\"bookings\":[{\"bookingId\":\"bk-1\",\"safeToShare\":false,\"status\":\"EXPIRED\"}]}");
         final UUID defendantId = randomUUID();
 
-        final ValidationErrors errors = validator.validate(List.of(line(null, defendantId, "bk-1")), hearing);
+        final ValidationErrors errors = validator.check(List.of(line(null, defendantId, "bk-1")), hearing).errors();
 
         final ValidationIssue issue = errors.getValidationIssues().get(0);
         assertThat(issue.getValidationLevel(), is(ValidationIssue.ValidationLevelEnum.DEFENDANT));
@@ -205,7 +205,7 @@ class SessionAvailabilityValidatorTest {
     void reportsALineWithNeitherOffenceNorDefendantAsAnErrorMessage() throws Exception {
         answers("{\"bookings\":[{\"bookingId\":\"bk-1\",\"safeToShare\":false,\"status\":\"EXPIRED\"}]}");
 
-        final ValidationErrors errors = validator.validate(List.of(line(null, null, "bk-1")), hearing);
+        final ValidationErrors errors = validator.check(List.of(line(null, null, "bk-1")), hearing).errors();
 
         assertThat(errors.getValidationIssues(), is(empty()));
         assertThat(errors.getErrorMessages(), contains(EXPIRED_MESSAGE));
@@ -221,7 +221,7 @@ class SessionAvailabilityValidatorTest {
                 .withPrompts(List.of(bookingPrompt("bk-1")))
                 .build();
 
-        final ValidationErrors errors = validator.validate(List.of(deleted), hearing);
+        final ValidationErrors errors = validator.check(List.of(deleted), hearing).errors();
 
         assertThat(SessionAvailabilityValidator.isEmpty(errors), is(true));
         verify(httpClient, never()).execute(any());
