@@ -3,6 +3,7 @@ package uk.gov.moj.cpp.hearing.command.handler.service.validation;
 import static org.apache.http.HttpHeaders.ACCEPT;
 
 import uk.gov.justice.core.courts.Hearing;
+import uk.gov.justice.services.common.configuration.Value;
 import uk.gov.justice.services.core.dispatcher.SystemUserProvider;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
