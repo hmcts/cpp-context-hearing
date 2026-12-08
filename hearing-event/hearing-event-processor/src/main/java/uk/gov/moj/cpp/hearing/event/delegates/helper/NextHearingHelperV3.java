@@ -238,7 +238,6 @@ public class NextHearingHelperV3 {
             populateEstimatedDuration(builder, promptsMap);
             populateHearingType(builder, context, promptsMap);
             populateAdjournmentReasons(builder, context, resultLines, resultLine);
-            populateWeekCommencingDate(builder, promptsMap);
             populateDateToBeFixed(builder, promptsMap);
         }
         populateCourtCentre(builder, context, promptsMap, courtCentreOrgOptional);
