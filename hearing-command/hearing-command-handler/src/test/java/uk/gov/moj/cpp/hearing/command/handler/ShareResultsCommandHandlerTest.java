@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
@@ -74,6 +75,7 @@ import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLine;
 import uk.gov.moj.cpp.hearing.domain.HearingState;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
+import uk.gov.moj.cpp.hearing.domain.event.HearingAmended;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselAdded;
 import uk.gov.moj.cpp.hearing.domain.event.DefendantDetailsUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.HearingExtended;
@@ -126,7 +128,7 @@ public class ShareResultsCommandHandlerTest {
     private static UUID metadataId;
     private static ZonedDateTime sharedTime;
     @Spy
-    private final Enveloper enveloper = createEnveloperWithEvents(ResultsShared.class, SaveDraftResultFailed.class, ResultsValidationFailed.class);
+    private final Enveloper enveloper = createEnveloperWithEvents(ResultsShared.class, SaveDraftResultFailed.class, ResultsValidationFailed.class, HearingAmended.class);
     private DefendantDetailsUpdated defendantDetailsUpdated;
     @InjectMocks
     private ShareResultsCommandHandler shareResultsCommandHandler;
@@ -808,10 +810,34 @@ public class ShareResultsCommandHandlerTest {
         assertThat(event.getErrors().getErrorMessages(), is(List.of()));
     }
 
-    // The failure names the bookings whose lines need another session, so the screen can offer the
-    // picker on them - and the aggregate lets an approved amendment's amender save the re-pick.
+    // An approved amendment cannot be edited, so a share refused for a session that must be replaced
+    // reopens it for its amender - in the same append, ahead of the failure, which carries the state
+    // it is now in and names the bookings to replace.
     @Test
-    public void shouldNameTheBookingsThatMustBeReplacedOnTheFailure() throws Exception {
+    public void shouldReopenAnApprovedAmendmentWhenASessionMustBeReplaced() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        final UUID amendingUserId = randomUUID();
+        final HearingAggregate aggregate = givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(aggregate.reopenAmendmentBlockedAtShare(command.getHearingId()))
+                .thenReturn(Stream.of(new HearingAmended(command.getHearingId(), amendingUserId, HearingState.SHARED_AMEND_LOCKED_USER_ERROR)));
+
+        // pressed by someone else, the approver say: the lock still goes back to the amender
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
+
+        final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();
+        assertThat(appended.stream().map(e -> e.metadata().name()).toList(),
+                is(List.of("hearing.event.amended", "hearing.events.results-validation-failed")));
+        final ResultsValidationFailed event = validationFailedEventFrom(appended.stream());
+        assertThat(event.getHearingState(), is(HearingState.SHARED_AMEND_LOCKED_USER_ERROR));
+        assertThat(event.getAmendedByUserId(), is(amendingUserId));
+        assertThat(event.getBookingsToReplace(), is(List.of("bk-1")));
+    }
+
+    // Nothing to reopen (the hearing was not an approved amendment): the failure carries no state.
+    @Test
+    public void shouldRaiseTheFailureWithoutAStateWhenNothingWasReopened() throws Exception {
         givenTheHearing();
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionNotHeld("off-1"));
@@ -821,13 +847,15 @@ public class ShareResultsCommandHandlerTest {
         final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();
         assertThat(appended.stream().map(e -> e.metadata().name()).toList(),
                 is(List.of("hearing.events.results-validation-failed")));
-        assertThat(validationFailedEventFrom(appended.stream()).getBookingsToReplace(), is(List.of("bk-1")));
+        final ResultsValidationFailed event = validationFailedEventFrom(appended.stream());
+        assertThat(event.getHearingState(), is((HearingState) null));
+        assertThat(event.getBookingsToReplace(), is(List.of("bk-1")));
     }
 
-    // A session courtscheduler could not check may get through a later share unchanged.
+    // A session courtscheduler could not check may get through a later share unchanged: no reopening.
     @Test
-    public void shouldNameNoBookingWhenASessionCouldOnlyNotBeChecked() throws Exception {
-        givenTheHearing();
+    public void shouldNotReopenWhenASessionCouldOnlyNotBeChecked() throws Exception {
+        final HearingAggregate aggregate = givenTheHearing();
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(sessionAvailabilityValidator.check(any(), any())).thenReturn(new SessionAvailabilityValidator.Result(new ValidationErrors()
                 .validationIssues(List.of())
@@ -835,8 +863,10 @@ public class ShareResultsCommandHandlerTest {
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(shareDaysCommand()));
 
+        verify(aggregate, never()).reopenAmendmentBlockedAtShare(any());
         final ResultsValidationFailed event = validationFailedEventFrom(verifyAppendAndGetArgumentFrom(hearingEventStream));
-        assertThat(event.getErrors().getErrorMessages(), is(List.of(SessionAvailabilityValidator.NOT_CHECKED_MESSAGE)));
+        assertThat(event.getHearingState(), is((HearingState) null));
+        assertThat(event.getAmendedByUserId(), is((UUID) null));
         assertThat(event.getBookingsToReplace(), is(List.of()));
     }
 

@@ -195,7 +195,6 @@ import uk.gov.moj.cpp.hearing.domain.event.result.ResultAmendmentsCancelledV2;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultAmendmentsRejected;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultAmendmentsRejectedV2;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultAmendmentsValidated;
-import uk.gov.moj.cpp.hearing.domain.event.result.ResultsValidationFailed;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultLinesStatusUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsShared;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV2;
@@ -239,7 +238,7 @@ public class HearingAggregate implements Aggregate {
     // null delegate and NPE on the first PTPH command. A changed id makes the framework discard
     // such a snapshot and rebuild from the event stream instead.
     // Bumped again for draftBookingReferences (LPT-2617), for the same reason.
-    private static final long serialVersionUID = -6059812881894748595L;
+    private static final long serialVersionUID = -6059812881894748594L;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HearingAggregate.class);
 
@@ -305,10 +304,6 @@ public class HearingAggregate implements Aggregate {
     private HearingState hearingState;
 
     private UUID amendingSharedHearingUserId;
-
-    // The bookings an approved amendment's refused share said must be replaced. Not final: a
-    // snapshot taken before this field existed restores it as null.
-    private Set<String> bookingsToReplaceBeforeShare = new HashSet<>();
 
     private List<DefendantWelshInfo> defendantsWelshInformationList;
     private final Map<LocalDate, Integer> amendedResultHearingDayVersionMap = new HashMap<>();
@@ -446,13 +441,6 @@ public class HearingAggregate implements Aggregate {
                 }),
                 when(ResultAmendmentsValidated.class).apply(x -> {
                     this.hearingState = VALIDATED;
-                    this.bookingsToReplaceBeforeShare = new HashSet<>();
-                }),
-                when(ResultsValidationFailed.class).apply(failed -> {
-                    if (VALIDATED.equals(this.hearingState)) {
-                        this.bookingsToReplaceBeforeShare = failed.getBookingsToReplace() == null
-                                ? new HashSet<>() : new HashSet<>(failed.getBookingsToReplace());
-                    }
                 }),
                 when(ResultAmendmentsRejected.class).apply(x -> {
                     this.hearingState = SHARED;
@@ -897,13 +885,21 @@ public class HearingAggregate implements Aggregate {
     }
 
     /**
-     * An approved amendment's share was refused because some of its sessions must be replaced: it
-     * stays approved, and anyone - its amender included - may save the draft to re-pick them and then
-     * share. Saves are otherwise refused to the amender once the amendment is approved.
+     * Reopens an approved amendment for editing when its share was refused for something only a
+     * change to the results can fix, such as a session that is no longer held. VALIDATED allows no
+     * edit, so without this every share is refused the same way while the user is told to pick
+     * another session.
+     *
+     * <p>The lock goes back to the user who made the amendment, whoever pressed Share: approval
+     * refuses the lock holder, so the changes made now still need someone else to approve them before
+     * the hearing can be shared. Always SHARED_AMEND_LOCKED_USER_ERROR: the admin/user distinction is
+     * worked out again from the amendment reasons when the amender next amends or saves.
      */
-    private boolean isAwaitingReplacementSessions() {
-        return VALIDATED.equals(this.hearingState)
-                && this.bookingsToReplaceBeforeShare != null && !this.bookingsToReplaceBeforeShare.isEmpty();
+    public Stream<Object> reopenAmendmentBlockedAtShare(final UUID hearingId) {
+        if (!VALIDATED.equals(this.hearingState) || isNull(this.amendingSharedHearingUserId)) {
+            return Stream.empty();
+        }
+        return apply(Stream.of(new HearingAmended(hearingId, this.amendingSharedHearingUserId, SHARED_AMEND_LOCKED_USER_ERROR)));
     }
 
     private boolean isSameUserWhoIsAmendingSharedHearing(final UUID userId) {
@@ -965,7 +961,7 @@ public class HearingAggregate implements Aggregate {
                     hearingDay, userId, version, this.amendingSharedHearingUserId, this.amendedResultHearingDayVersionMap.get(hearingDay)));
         }
 
-        if ((VALIDATED.equals(this.hearingState) && isSameUserWhoIsAmendingSharedHearing(userId) && !isAwaitingReplacementSessions())
+        if ((VALIDATED.equals(this.hearingState) && isSameUserWhoIsAmendingSharedHearing(userId))
                 || APPROVAL_REQUESTED.equals(this.hearingState)) {
             return apply(resultsSharedDelegate.manageResultsFailed(hearingId, this.hearingState, SAVE_RESULTS_NOT_PERMITTED.toError(String.format("Save results not permitted! Hearing is in %s state", this.hearingState)),
                     hearingDay, userId, version, this.amendingSharedHearingUserId, this.amendedResultHearingDayVersionMap.get(hearingDay)));

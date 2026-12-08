@@ -8,7 +8,7 @@ trigger:
       - 'team/*'
       # TEMPORARY (LPT-2752): build and publish an image on every commit to this branch so it can
       # be deployed to an STE for testing. Revert this, and the -lpt-2752 pom version, before merging.
-      - 'dev/LPT-2752-amend-reshare-lock-fix'
+      - 'dev/LPT-2752'
     exclude:
       - 'dev/release-*'
   # No paths filter: Azure DevOps supports wildcards in branch filters but not in path filters, so
