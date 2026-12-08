@@ -143,14 +143,19 @@ public class ShareDaysResultsWeekCommencingBookingIT extends AbstractIT {
         // A WC-blocked validation-failed event would carry WC_BOOKING_RULE in rulesEvaluated.
         // Allow 5 s — enough for the handler to process; if no such event arrives the check
         // is unnecessary and the skip was correct.
-        try (final Utilities.EventListener wcBlockedListener = listenFor("hearing.events.results-validation-failed", "hearing.event")
+        try (final Utilities.EventListener resultsSharedV3Listener = listenFor("hearing.events.results-shared-v3", "hearing.event")
                 .withFilter(isJson(allOf(
                         withJsonPath("$.hearingId", is(share.hearing().getId().toString())),
-                        withJsonPath("$.rulesEvaluated", hasItem(WC_BOOKING_RULE)))))) {
+                        withJsonPath("$.hearingDay", is(share.hearingDay().toString())))));
+             final Utilities.EventListener wcBlockedListener = listenFor("hearing.events.results-validation-failed", "hearing.event")
+                     .withFilter(isJson(allOf(
+                             withJsonPath("$.hearingId", is(share.hearing().getId().toString())),
+                             withJsonPath("$.rulesEvaluated", hasItem(WC_BOOKING_RULE)))))) {
 
             shareDaysResultWithCourtClerk(share.hearing(), share.targets(), share.hearingDay());
 
             wcBlockedListener.expectNoneWithin(5_000);
+            resultsSharedV3Listener.waitFor();
         }
 
         assertThat(getUnconfirmedBookingWasCalledFor(bookingId), is(false));
