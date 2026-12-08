@@ -64,7 +64,10 @@ import static uk.gov.moj.cpp.hearing.utils.ResultsValidatorStub.stubResultsValid
 import org.junit.jupiter.api.Disabled;
 import uk.gov.justice.core.courts.AttendanceDay;
 import uk.gov.justice.core.courts.AttendanceType;
+import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtCentre;
+import uk.gov.justice.core.courts.CourtOrder;
+import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.DelegatedPowers;
 import uk.gov.justice.core.courts.Hearing;
@@ -104,8 +107,11 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.restassured.path.json.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -220,10 +226,7 @@ public class ShareResultsV2IT extends AbstractIT {
         assertThat(lastValidationRequest.getList("resultLines.resultLineId"), hasItem(expectedResultLineId.toString()));
         assertThat(lastValidationRequest.getList("offences"), is(not(empty())));
         assertThat(lastValidationRequest.getList("defendants"), is(not(empty())));
-        final ProsecutionCase firstCase = hearing.getProsecutionCases().get(0);
-        final String firstCaseOffenceId = firstCase.getDefendants().get(0).getOffences().get(0).getId().toString();
-        assertThat(lastValidationRequest.getList("offences.find { it.offenceId == '" + firstCaseOffenceId + "' }.caseMarkers"),
-                is(firstCase.getCaseMarkers().stream().map(Marker::getMarkerTypeCode).collect(Collectors.toList())));
+        assertCaseMarkersSentForEveryOffence(lastValidationRequest, hearing);
 
         assertHearingResultsAreShared(hearing);
     }
@@ -1041,4 +1044,44 @@ public class ShareResultsV2IT extends AbstractIT {
         return secondaryCJSCodes;
     }
 
+    /**
+     * Prosecution case offences carry their case's marker codes (null/blank dropped, de-duplicated,
+     * as ValidationRequestMapper does); court application and court order offences carry none,
+     * unless the same offence is also on a prosecution case in the hearing.
+     */
+    private static void assertCaseMarkersSentForEveryOffence(final JsonPath validationRequest, final Hearing hearing) {
+        final Map<String, List<String>> expectedMarkersByOffenceId = new HashMap<>();
+        Optional.ofNullable(hearing.getProsecutionCases()).orElse(List.of()).forEach(prosecutionCase -> {
+            final List<String> expectedMarkers = Optional.ofNullable(prosecutionCase.getCaseMarkers()).orElse(List.of()).stream()
+                    .filter(Objects::nonNull)
+                    .map(Marker::getMarkerTypeCode)
+                    .filter(code -> code != null && !code.isBlank())
+                    .distinct()
+                    .collect(Collectors.toList());
+            Optional.ofNullable(prosecutionCase.getDefendants()).orElse(List.of()).stream()
+                    .flatMap(defendant -> Optional.ofNullable(defendant.getOffences()).orElse(List.of()).stream())
+                    .forEach(offence -> expectedMarkersByOffenceId.putIfAbsent(offence.getId().toString(), expectedMarkers));
+        });
+        Optional.ofNullable(hearing.getCourtApplications()).orElse(List.of()).stream()
+                .flatMap(ShareResultsV2IT::applicationOffences)
+                .forEach(offence -> expectedMarkersByOffenceId.putIfAbsent(offence.getId().toString(), List.of()));
+
+        assertThat(expectedMarkersByOffenceId.isEmpty(), is(false));
+        expectedMarkersByOffenceId.forEach((offenceId, expectedMarkers) ->
+                assertThat("caseMarkers for offence " + offenceId,
+                        validationRequest.getList("offences.find { it.offenceId == '" + offenceId + "' }.caseMarkers"),
+                        is(expectedMarkers)));
+    }
+
+    private static Stream<Offence> applicationOffences(final CourtApplication courtApplication) {
+        final Stream<Offence> caseOffences = Optional.ofNullable(courtApplication.getCourtApplicationCases()).orElse(List.of()).stream()
+                .filter(Objects::nonNull)
+                .flatMap(applicationCase -> Optional.ofNullable(applicationCase.getOffences()).orElse(List.of()).stream());
+        final Stream<Offence> courtOrderOffences = Optional.ofNullable(courtApplication.getCourtOrder())
+                .map(CourtOrder::getCourtOrderOffences)
+                .orElse(List.of()).stream()
+                .filter(Objects::nonNull)
+                .map(CourtOrderOffence::getOffence);
+        return Stream.concat(caseOffences, courtOrderOffences).filter(Objects::nonNull);
+    }
 }

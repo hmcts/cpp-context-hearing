@@ -110,11 +110,11 @@ public class ValidationRequestMapper {
         final DefendantCase defendantCase = extractFirstDefendantCase(masterDefendant);
         final String defendantId = defendantCase != null ? uuidToString(defendantCase.getDefendantId()) : null;
         final String caseUrn = defendantCase != null ? defendantCase.getCaseReference() : null;
-        final boolean isCivil = isCivilApplication(courtApplication);
+        final CaseContext caseContext = new CaseContext(caseUrn, List.of(), isCivilApplication(courtApplication));
 
         defendants.putIfAbsent(defendantId, toDefendantDto(masterDefendant, defendantId));
         extractApplicationOffences(courtApplication)
-                .forEach(offence -> addOffence(offence, caseUrn, List.of(), defendantId, isCivil, offences));
+                .forEach(offence -> addOffence(offence, defendantId, caseContext, offences));
     }
 
     private List<Offence> extractApplicationOffences(final CourtApplication courtApplication) {
@@ -152,16 +152,17 @@ public class ValidationRequestMapper {
         if (prosecutionCase.getDefendants() == null) {
             return;
         }
-        final String caseUrn = extractCaseUrn(prosecutionCase);
-        final boolean isCivil = Boolean.TRUE.equals(prosecutionCase.getIsCivil());
-        final List<String> caseMarkers = toCaseMarkerCodes(prosecutionCase.getCaseMarkers());
+        final CaseContext caseContext = new CaseContext(
+                extractCaseUrn(prosecutionCase),
+                toCaseMarkerCodes(prosecutionCase.getCaseMarkers()),
+                Boolean.TRUE.equals(prosecutionCase.getIsCivil()));
         prosecutionCase.getDefendants()
                 .forEach(defendant -> {
                     final String defendantId = uuidToString(defendant.getId());
                     defendants.putIfAbsent(defendantId, toDefendantDto(defendant));
                     if (defendant.getOffences() != null) {
                         defendant.getOffences()
-                                .forEach(offence -> addOffence(offence, caseUrn, caseMarkers, defendantId, isCivil, offences));
+                                .forEach(offence -> addOffence(offence, defendantId, caseContext, offences));
                     }
                 });
     }
@@ -203,25 +204,32 @@ public class ValidationRequestMapper {
         return organisation != null ? organisation.getName() : null;
     }
 
-    private void addOffence(final Offence offence, final String caseUrn, final List<String> caseMarkers,
-                            final String defendantId, final boolean isCivil, final Map<String, OffenceDto> offences) {
-        offences.putIfAbsent(uuidToString(offence.getId()), toOffenceDto(offence, caseUrn, caseMarkers, defendantId, isCivil));
+    /**
+     * Case-level values shared by every offence mapped from one prosecution case or court application.
+     */
+    private record CaseContext(String caseUrn, List<String> caseMarkers, boolean isCivil) {
     }
 
-    private OffenceDto toOffenceDto(final Offence offence, final String caseUrn, final List<String> caseMarkers,
-                                    final String defendantId, final boolean isCivil) {
+    private void addOffence(final Offence offence, final String defendantId, final CaseContext caseContext,
+                            final Map<String, OffenceDto> offences) {
+        offences.putIfAbsent(uuidToString(offence.getId()), toOffenceDto(offence, defendantId, caseContext));
+    }
+
+    private OffenceDto toOffenceDto(final Offence offence, final String defendantId, final CaseContext caseContext) {
         return new OffenceDto()
                 .offenceId(uuidToString(offence.getId()))
                 .offenceCode(offence.getOffenceCode())
                 .offenceTitle(offence.getOffenceTitle())
                 .orderIndex(offence.getOrderIndex())
-                .caseUrn(caseUrn)
+                .caseUrn(caseContext.caseUrn())
                 .defendantId(defendantId)
                 .bailStatus(toBailStatus(offence.getBailStatus()))
                 .isConvicted(isConvicted(offence))
-                .caseMarkers(new ArrayList<>(caseMarkers))
+                // Copy per offence: the generated OffenceDto exposes a mutable list
+                // (addCaseMarkersItem), so offences must not share one instance.
+                .caseMarkers(new ArrayList<>(caseContext.caseMarkers()))
                 .hasExistingCtlRecord(hasExistingCustodyTimeLimit(offence))
-                .isCivil(isCivil);
+                .isCivil(caseContext.isCivil());
     }
 
     private boolean isCivilApplication(final CourtApplication courtApplication) {
