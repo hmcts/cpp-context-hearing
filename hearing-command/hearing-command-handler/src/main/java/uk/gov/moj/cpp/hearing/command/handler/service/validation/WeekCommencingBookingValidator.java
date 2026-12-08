@@ -3,7 +3,6 @@ package uk.gov.moj.cpp.hearing.command.handler.service.validation;
 import static org.apache.http.HttpHeaders.ACCEPT;
 
 import uk.gov.justice.core.courts.Hearing;
-import uk.gov.justice.services.common.configuration.Value;
 import uk.gov.justice.services.core.dispatcher.SystemUserProvider;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
@@ -100,10 +99,6 @@ public class WeekCommencingBookingValidator {
     protected String baseUri;
 
     @Inject
-    @Value(key = "weekcommencing.booking.validation", defaultValue = "enabled")
-    protected String validationEnabled;
-
-    @Inject
     private ObjectMapper objectMapper;
 
     @Inject
@@ -123,11 +118,6 @@ public class WeekCommencingBookingValidator {
     public ValidationErrors validate(final List<SharedResultsCommandResultLineV2> resultLines,
                                      final Hearing hearing,
                                      final Map<String, String> bookingStatuses) {
-        if (!"enabled".equalsIgnoreCase(validationEnabled)) {
-            LOGGER.info("WeekCommencingBookingValidator disabled by JNDI switch weekcommencing.booking.validation");
-            return new ValidationErrors();
-        }
-
         final Map<String, List<SharedResultsCommandResultLineV2>> nhccsLinesByBooking =
                 nhccsLinesByBooking(resultLines);
         if (nhccsLinesByBooking.isEmpty()) {

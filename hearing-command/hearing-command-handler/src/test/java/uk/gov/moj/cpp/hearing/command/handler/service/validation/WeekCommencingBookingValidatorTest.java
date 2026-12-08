@@ -81,7 +81,6 @@ class WeekCommencingBookingValidatorTest {
     void setUp() {
         setField(validator, "objectMapper", objectMapper);
         setField(validator, "baseUri", "http://courtscheduler/rest/courtscheduler");
-        setField(validator, "validationEnabled", "enabled");
         lenient().when(systemUserProvider.getContextSystemUserId()).thenReturn(Optional.of(SYSTEM_USER));
         hearing = standardInitiateHearingTemplate().getHearing();
         offence = hearing.getProsecutionCases().get(0).getDefendants().get(0).getOffences().get(0);
@@ -165,32 +164,6 @@ class WeekCommencingBookingValidatorTest {
                 hearing, Map.of());
 
         assertThat(isEmpty(errors), is(true));
-    }
-
-    // ── kill switch ──────────────────────────────────────────────────────────
-
-    @Test
-    void killSwitchDisabledReturnsNoErrors() throws Exception {
-        setField(validator, "validationEnabled", "disabled");
-
-        final ValidationErrors errors = validator.validate(
-                List.of(nhccsLine(offence.getId(), BOOKING_ID, List.of(prompt("weekCommencing", WC_DATE)))),
-                hearing, Map.of());
-
-        assertThat(isEmpty(errors), is(true));
-        verify(httpClient, never()).execute(any());
-    }
-
-    @Test
-    void killSwitchCheckIsCaseInsensitive() throws Exception {
-        setField(validator, "validationEnabled", "DISABLED");
-
-        final ValidationErrors errors = validator.validate(
-                List.of(nhccsLine(offence.getId(), BOOKING_ID, List.of(prompt("weekCommencing", WC_DATE)))),
-                hearing, Map.of());
-
-        assertThat(isEmpty(errors), is(true));
-        verify(httpClient, never()).execute(any());
     }
 
     // ── re-share skip: SHARED / UNLISTED / SURPLUS ───────────────────────────

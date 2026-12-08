@@ -2,13 +2,6 @@
 
 <server xmlns="urn:jboss:domain:4.0">
 
-    <system-properties>
-        <!-- Kill switch for the week-commencing booking validator (WeekCommencingBookingValidator).
-             Set to "disabled" to suppress the validator while diagnosing issues.
-             Default "enabled" means the validator is active. -->
-        <property name="weekcommencing.booking.validation" value="enabled"/>
-    </system-properties>
-
     <extensions>
         <extension module="org.jboss.as.clustering.infinispan"/>
         <extension module="org.jboss.as.connector"/>
