@@ -26,6 +26,12 @@ import static uk.gov.justice.services.test.utils.core.random.RandomGenerator.STR
 import static uk.gov.moj.cpp.hearing.it.Queries.getHearingPollForMatch;
 import static uk.gov.moj.cpp.hearing.it.UseCases.createFirstProsecutionCounsel;
 import static uk.gov.moj.cpp.hearing.it.UseCases.shareResultsPerDay;
+import static uk.gov.moj.cpp.hearing.domain.HearingState.APPROVAL_REQUESTED;
+import static uk.gov.moj.cpp.hearing.domain.HearingState.SHARED_AMEND_LOCKED_ADMIN_ERROR;
+import static uk.gov.moj.cpp.hearing.domain.HearingState.SHARED_AMEND_LOCKED_USER_ERROR;
+import static uk.gov.moj.cpp.hearing.domain.HearingState.VALIDATED;
+import static uk.gov.moj.cpp.hearing.it.UseCases.amendHearing;
+import static uk.gov.moj.cpp.hearing.it.Utilities.makeCommand;
 import static uk.gov.moj.cpp.hearing.it.Utilities.listenFor;
 import static uk.gov.moj.cpp.hearing.steps.HearingStepDefinitions.givenAUserHasLoggedInAsACourtClerk;
 import static uk.gov.moj.cpp.hearing.test.CommandHelpers.h;
@@ -78,6 +84,7 @@ import uk.gov.justice.core.courts.Target;
 import uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand;
 import uk.gov.moj.cpp.hearing.command.result.SaveDraftResultCommand;
 import uk.gov.moj.cpp.hearing.command.result.ShareDaysResultsCommand;
+import uk.gov.moj.cpp.hearing.domain.HearingState;
 import uk.gov.moj.cpp.hearing.domain.event.DefendantAttendanceUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.result.PublicHearingResultedV2;
 import uk.gov.moj.cpp.hearing.event.nowsdomain.referencedata.nows.AllNows;
@@ -304,7 +311,7 @@ public class ShareResultsV2IT extends AbstractIT {
 
         final ShareWithBooking share = givenAResultLineCarryingBooking(bookingId);
 
-        assertShareBlockedBySessionCheck(share, SESSION_EXPIRED_MESSAGE);
+        assertShareBlockedBySessionCheck(share, SESSION_EXPIRED_MESSAGE, List.of(bookingId));
     }
 
     /** Fails closed: a share whose session nobody could confirm would list a hearing with no session behind it. */
@@ -315,7 +322,8 @@ public class ShareResultsV2IT extends AbstractIT {
 
         final ShareWithBooking share = givenAResultLineCarryingBooking(bookingId);
 
-        assertShareBlockedBySessionCheck(share, SESSION_NOT_CHECKED_MESSAGE);
+        // could not be checked, so nothing is named for replacement: a later share may get through
+        assertShareBlockedBySessionCheck(share, SESSION_NOT_CHECKED_MESSAGE, List.of());
     }
 
     @Test
@@ -329,6 +337,83 @@ public class ShareResultsV2IT extends AbstractIT {
 
         assertHearingResultsAreShared(share.hearing());
         assertThat(bookingIdsCheckedForStatus(), hasItem(bookingId));
+    }
+
+    /**
+     * LPT-2752: an approved amendment (VALIDATED) allows no edit, so a share refused because its
+     * session must be replaced would leave it stuck. The refusal reopens it for its amender - whoever
+     * pressed Share - and it has to be approved again: the amender still may not approve it, someone
+     * else may.
+     */
+    @Test
+    public void shouldReopenAnApprovedAmendmentForItsAmenderWhenItsSessionMustBeReplaced() {
+        final String bookingId = randomUUID().toString();
+        stubBookingStatus(bookingId, "RESERVED", true);
+        final ShareWithBooking share = givenAResultLineCarryingBooking(bookingId);
+        final Hearing hearing = share.hearing();
+        shareDaysResultWithCourtClerk(hearing, share.targets(), share.hearingDay());
+        assertHearingResultsAreShared(hearing);
+
+        final UUID amendingUserId = getLoggedInUser();
+        amendHearing(getRequestSpec(), hearing.getId(), SHARED_AMEND_LOCKED_ADMIN_ERROR);
+        pollHearingState(hearing, SHARED_AMEND_LOCKED_ADMIN_ERROR, amendingUserId);
+        requestApproval(hearing, share.hearingDay());
+        pollHearingState(hearing, APPROVAL_REQUESTED, amendingUserId);
+
+        final UUID approvingUserId = randomUUID();
+        givenAUserHasLoggedInAsACourtClerk(approvingUserId);
+        approveAmendments(hearing, share.hearingDay(), approvingUserId);
+        pollHearingState(hearing, VALIDATED, amendingUserId);
+
+        // the session has gone since; the approver presses Share
+        stubBookingStatus(bookingId, "EXPIRED", false);
+        try (final Utilities.EventListener amended = listenFor("hearing.event.amended", "hearing.event")
+                .withFilter(isJson(withJsonPath("$.hearingId", is(hearing.getId().toString()))));
+             final Utilities.EventListener validationFailedListener = listenFor("public.hearing.results-validation-failed")
+                     .withFilter(isJson(withJsonPath("$.hearingId", is(hearing.getId().toString()))))) {
+
+            shareDaysResultWithCourtClerk(hearing, share.targets(), share.hearingDay());
+
+            final JsonPath reopened = amended.waitFor();
+            assertThat(reopened.getString("userId"), is(amendingUserId.toString()));
+            assertThat(reopened.getString("newHearingState"), is(SHARED_AMEND_LOCKED_USER_ERROR.toString()));
+
+            final JsonPath validationFailed = validationFailedListener.waitFor();
+            assertThat(validationFailed.getString("hearingState"), is(SHARED_AMEND_LOCKED_USER_ERROR.toString()));
+            assertThat(validationFailed.getString("amendedByUserId"), is(amendingUserId.toString()));
+            assertThat(validationFailed.getList("bookingsToReplace"), is(List.of(bookingId)));
+        }
+        // the view store follows, so a reload - or anyone else - sees it reopened for the amender
+        pollHearingState(hearing, SHARED_AMEND_LOCKED_USER_ERROR, amendingUserId);
+    }
+
+    private void pollHearingState(final Hearing hearing, final HearingState hearingState, final UUID amendedByUserId) {
+        getHearingPollForMatch(hearing.getId(), DEFAULT_POLL_TIMEOUT_IN_SEC, isBean(HearingDetailsResponse.class)
+                .with(HearingDetailsResponse::getHearingState, is(hearingState))
+                .with(HearingDetailsResponse::getAmendedByUserId, is(amendedByUserId)));
+    }
+
+    private void requestApproval(final Hearing hearing, final LocalDate hearingDay) {
+        makeCommand(getRequestSpec(), "hearing.request-approval")
+                .ofType("application/vnd.hearing.request-approval+json")
+                .withPayload(createObjectBuilder()
+                        .add("hearingId", hearing.getId().toString())
+                        .add("hearingDay", hearingDay.toString())
+                        .add("version", 1)
+                        .build().toString())
+                .executeSuccessfully();
+    }
+
+    private void approveAmendments(final Hearing hearing, final LocalDate hearingDay, final UUID approvingUserId) {
+        makeCommand(getRequestSpec(), "hearing.validate-result-amendments")
+                .ofType("application/vnd.hearing.validate-result-amendments+json")
+                .withPayload(createObjectBuilder()
+                        .add("validateAction", "APPROVE")
+                        .add("id", hearing.getId().toString())
+                        .add("hearingDay", hearingDay.toString())
+                        .add("userId", approvingUserId.toString())
+                        .build().toString())
+                .executeSuccessfully();
     }
 
     @Test
@@ -698,7 +783,8 @@ public class ShareResultsV2IT extends AbstractIT {
         return new ShareWithBooking(hearing, singletonList(target), LocalDate.now(), target.getOffenceId());
     }
 
-    private void assertShareBlockedBySessionCheck(final ShareWithBooking share, final String expectedMessage) {
+    private void assertShareBlockedBySessionCheck(final ShareWithBooking share, final String expectedMessage,
+                                                  final List<String> expectedBookingsToReplace) {
         final Hearing hearing = share.hearing();
         try (final Utilities.EventListener resultsSharedV3Listener = listenFor("hearing.events.results-shared-v3", "hearing.event")
                 .withFilter(isJson(allOf(
@@ -719,6 +805,9 @@ public class ShareResultsV2IT extends AbstractIT {
             assertThat(validationFailed.getString(sessionIssue + ".severity"), is("ERROR"));
             assertThat(validationFailed.getList(sessionIssue + ".affectedOffences.offenceId"), hasItem(share.offenceId().toString()));
             assertThat(validationFailed.getList(sessionIssue + ".affectedOffences.message"), hasItem(expectedMessage));
+            assertThat(validationFailed.getList("bookingsToReplace"), is(expectedBookingsToReplace));
+            // not an approved amendment, so nothing was reopened
+            assertThat(validationFailed.getString("hearingState"), nullValue());
 
             resultsSharedV3Listener.expectNone();
         }

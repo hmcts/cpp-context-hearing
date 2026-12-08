@@ -7,9 +7,11 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 
 import uk.gov.justice.domain.annotation.Event;
 import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
+import uk.gov.moj.cpp.hearing.domain.HearingState;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.AffectedDefendant;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.AffectedOffence;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
@@ -164,5 +166,37 @@ class ResultsValidationFailedTest {
         assertThat(deserialized.getErrors().getValidationIssues().get(0).getRuleId(), is("DR-SENT-002"));
         assertThat(deserialized.getErrors().getValidationIssues().get(0).getAffectedOffences(), hasSize(1));
         assertThat(deserialized.getWarnings(), is(empty()));
+    }
+
+    // LPT-2752: the reopened state and the bookings to replace survive the event store's JSON.
+    @Test
+    void shouldRoundTripTheReopenedStateAndTheBookingsToReplace() throws Exception {
+        final UUID amendingUserId = UUID.randomUUID();
+        final ResultsValidationFailed event = ResultsValidationFailed.builder()
+                .withHearingId(UUID.randomUUID())
+                .withHearingDay(LocalDate.of(2026, 12, 7))
+                .withIsValid(false)
+                .withBookingsToReplace(List.of("bk-expired"))
+                .withHearingState(HearingState.SHARED_AMEND_LOCKED_USER_ERROR)
+                .withAmendedByUserId(amendingUserId)
+                .build();
+
+        final ResultsValidationFailed read = objectMapper.readValue(objectMapper.writeValueAsString(event), ResultsValidationFailed.class);
+
+        assertThat(read.getBookingsToReplace(), is(List.of("bk-expired")));
+        assertThat(read.getHearingState(), is(HearingState.SHARED_AMEND_LOCKED_USER_ERROR));
+        assertThat(read.getAmendedByUserId(), is(amendingUserId));
+    }
+
+    // Events stored before these fields existed still read, with nothing reopened.
+    @Test
+    void shouldReadAnEventStoredWithoutTheNewFields() throws Exception {
+        final ResultsValidationFailed read = objectMapper.readValue(
+                "{\"hearingId\":\"" + UUID.randomUUID() + "\",\"hearingDay\":\"2026-12-07\",\"isValid\":false}",
+                ResultsValidationFailed.class);
+
+        assertThat(read.getBookingsToReplace(), is(nullValue()));
+        assertThat(read.getHearingState(), is(nullValue()));
+        assertThat(read.getAmendedByUserId(), is(nullValue()));
     }
 }

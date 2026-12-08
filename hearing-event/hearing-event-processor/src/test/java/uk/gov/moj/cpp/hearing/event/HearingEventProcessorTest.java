@@ -326,6 +326,29 @@ public class HearingEventProcessorTest {
                 is(USER_ID.toString()));
     }
 
+    // LPT-2752: the UI unlocks the screen from these, so they must reach the public event untouched.
+    @Test
+    public void shouldForwardTheReopenedStateAndTheBookingsToReplace() {
+        final UUID amendingUserId = UUID.randomUUID();
+        final JsonEnvelope eventIn = envelopeFrom(
+                metadataWithRandomUUID("hearing.events.results-validation-failed"),
+                createObjectBuilder()
+                        .add(FIELD_HEARING_ID, HEARING_ID.toString())
+                        .add(FIELD_HEARING_DAY, "2026-12-07")
+                        .add("bookingsToReplace", createArrayBuilder().add("bk-expired"))
+                        .add("hearingState", HearingState.SHARED_AMEND_LOCKED_USER_ERROR.toString())
+                        .add("amendedByUserId", amendingUserId.toString())
+                        .build());
+
+        this.hearingEventProcessor.handleResultsValidationFailed(eventIn);
+
+        verify(this.sender, times(1)).send(this.envelopeArgumentCaptor.capture());
+        final JsonObject payloadOut = this.envelopeArgumentCaptor.getValue().payloadAsJsonObject();
+        assertThat(payloadOut.getJsonArray("bookingsToReplace").getString(0), is("bk-expired"));
+        assertThat(payloadOut.getString("hearingState"), is(HearingState.SHARED_AMEND_LOCKED_USER_ERROR.toString()));
+        assertThat(payloadOut.getString("amendedByUserId"), is(amendingUserId.toString()));
+    }
+
     @Test
     public void shouldPublishDraftResultDeletedV2PublicEvent() {
 
