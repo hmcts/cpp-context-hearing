@@ -43,6 +43,7 @@
         <systemdocgenerator.version>17.0.96</systemdocgenerator.version>
         <results-validator-api-spec.version>26.32</results-validator-api-spec.version>
         <openapi-generator-maven-plugin.version>7.23.0</openapi-generator-maven-plugin.version>
+        <jmeter-maven-plugin.version>3.8.0</jmeter-maven-plugin.version>
 
         <sonar.coverage.exclusions>
             **/uk/gov/moj/cpp/hearing/nows/events/**/*,
@@ -113,6 +114,7 @@
         <module>hearing-common</module>
         <module>hearing-listing</module>
         <module>hearing-healthchecks</module>
+        <module>hearing-performance-test</module>
     </modules>
 
     <build>
