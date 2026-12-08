@@ -811,7 +811,7 @@ public class ShareResultsCommandHandlerTest {
     }
 
     // An approved amendment cannot be edited, so a share refused for a session that must be replaced
-    // reopens it for its amender - in the same append, ahead of the failure, which carries the state
+    // reopens it for its lock holder - in the same append, ahead of the failure, which carries the state
     // it is now in and names the bookings to replace.
     @Test
     public void shouldReopenAnApprovedAmendmentWhenASessionMustBeReplaced() throws Exception {
@@ -823,7 +823,7 @@ public class ShareResultsCommandHandlerTest {
         when(aggregate.reopenAmendmentBlockedAtShare(command.getHearingId()))
                 .thenReturn(Stream.of(new HearingAmended(command.getHearingId(), amendingUserId, HearingState.SHARED_AMEND_LOCKED_USER_ERROR)));
 
-        // pressed by someone else, the approver say: the lock still goes back to the amender
+        // pressed by someone else, the approver say: the lock goes to whoever last changed the results
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
 
         final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();

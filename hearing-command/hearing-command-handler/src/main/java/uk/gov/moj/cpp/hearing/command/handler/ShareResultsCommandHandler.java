@@ -228,8 +228,9 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
         if (!Boolean.TRUE.equals(validationResponse.getIsValid())) {
             LOGGER.info("Share blocked by validation errors for hearing {}", command.getHearingId());
             // An approved amendment cannot be edited, so one refused for something only an edit can
-            // fix is reopened for its amender, ahead of the failure, which says so: the amender's screen
-            // unlocks together with the message. It must then be approved again.
+            // fix is reopened for whoever last changed the results (its lock holder), ahead of the
+            // failure, which says so: their screen unlocks together with the message. It must then be
+            // approved again.
             final boolean resultsMustChange = !sessionCheck.bookingsToReplace().isEmpty()
                     || (shareBlocking && !Boolean.TRUE.equals(resultsValidation.getIsValid()));
             final List<Object> reopened = resultsMustChange
@@ -239,7 +240,7 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
                     .filter(HearingAmended.class::isInstance).map(HearingAmended.class::cast)
                     .findFirst().orElse(null);
             if (reopenedAs != null) {
-                LOGGER.info("Reopened the approved amendment of hearing {} for its amender {}: share blocked", command.getHearingId(), reopenedAs.getUserId());
+                LOGGER.info("Reopened the approved amendment of hearing {} for its lock holder {}: share blocked", command.getHearingId(), reopenedAs.getUserId());
             }
             final ResultsValidationFailed failedEvent = buildValidationFailedEvent(command, userIdString, validationResponse,
                     sessionCheck.bookingsToReplace(), reopenedAs);

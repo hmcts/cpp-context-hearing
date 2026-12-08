@@ -4702,7 +4702,7 @@ public class HearingAggregateTest {
     }
 
     // An approved amendment cannot be edited; one whose share is refused because a session must be
-    // replaced is reopened for its amender, whoever pressed Share.
+    // replaced is reopened for whoever last changed the results - here the amender - whoever pressed Share.
     @Test
     public void shouldReopenAnApprovedAmendmentForTheUserWhoMadeIt() {
         final HearingAggregate hearingAggregate = new HearingAggregate();

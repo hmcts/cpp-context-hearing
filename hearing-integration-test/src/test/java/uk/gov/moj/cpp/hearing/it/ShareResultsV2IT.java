@@ -341,9 +341,9 @@ public class ShareResultsV2IT extends AbstractIT {
 
     /**
      * LPT-2752: an approved amendment (VALIDATED) allows no edit, so a share refused because its
-     * session must be replaced would leave it stuck. The refusal reopens it for its amender - whoever
-     * pressed Share - and it has to be approved again: the amender still may not approve it, someone
-     * else may.
+     * session must be replaced would leave it stuck. The refusal reopens it for whoever last changed
+     * the results - here the amender, as nobody saved after the approval - whoever pressed Share, and
+     * it has to be approved again: the amender still may not approve it, someone else may.
      */
     @Test
     public void shouldReopenAnApprovedAmendmentForItsAmenderWhenItsSessionMustBeReplaced() {
