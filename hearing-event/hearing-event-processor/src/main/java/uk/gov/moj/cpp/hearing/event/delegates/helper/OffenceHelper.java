@@ -118,11 +118,9 @@ public class OffenceHelper {
             courtCentreBuilder.withCourtLocationCode(organisationalUnit.getCourtLocationCode());
         }
 
-        hearing.getHearingDays().forEach(hearingDay -> {
-            if (nonNull(offence.getConvictionDate()) && isNull(offence.getConvictingCourt())) {
-                offence.setConvictingCourt(courtCentreBuilder.build());
-            }
-        });
+        if (nonNull(offence.getConvictionDate()) && isNull(offence.getConvictingCourt())) {
+            offence.setConvictingCourt(courtCentreBuilder.build());
+        }
     }
 
     private void populateIndicatedPlea(final Offence offence) {
