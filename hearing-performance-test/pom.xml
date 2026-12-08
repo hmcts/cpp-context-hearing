@@ -72,7 +72,29 @@
                                         <artifact>org.apache.activemq:activemq-client:5.18.3</artifact>
                                         <artifact>javax.jms:javax.jms-api:2.0.1</artifact>
                                         <artifact>org.wiremock:wiremock:3.0.1</artifact>
+                                        <!-- Java 25: JMeter's own Groovy 3.0.17 can't read Java 25 class files
+                                             ("Unsupported class file major version 69"), so swap in Groovy 4 -->
+                                        <artifact>org.apache.groovy:groovy:4.0.30</artifact>
+                                        <artifact>org.apache.groovy:groovy-jsr223:4.0.30</artifact>
+                                        <artifact>org.apache.groovy:groovy-json:4.0.30</artifact>
+                                        <artifact>org.apache.groovy:groovy-sql:4.0.30</artifact>
+                                        <artifact>org.apache.groovy:groovy-xml:4.0.30</artifact>
+                                        <artifact>org.apache.groovy:groovy-jmx:4.0.30</artifact>
+                                        <artifact>org.apache.groovy:groovy-dateutil:4.0.30</artifact>
+                                        <artifact>org.apache.groovy:groovy-datetime:4.0.30</artifact>
+                                        <artifact>org.apache.groovy:groovy-templates:4.0.30</artifact>
                                     </testPlanLibraries>
+                                    <excludedArtifacts>
+                                        <exclusion>org.codehaus.groovy:groovy</exclusion>
+                                        <exclusion>org.codehaus.groovy:groovy-jsr223</exclusion>
+                                        <exclusion>org.codehaus.groovy:groovy-json</exclusion>
+                                        <exclusion>org.codehaus.groovy:groovy-sql</exclusion>
+                                        <exclusion>org.codehaus.groovy:groovy-xml</exclusion>
+                                        <exclusion>org.codehaus.groovy:groovy-jmx</exclusion>
+                                        <exclusion>org.codehaus.groovy:groovy-dateutil</exclusion>
+                                        <exclusion>org.codehaus.groovy:groovy-datetime</exclusion>
+                                        <exclusion>org.codehaus.groovy:groovy-templates</exclusion>
+                                    </excludedArtifacts>
                                     <ignoredArtifacts>org.apache.geronimo.specs:geronimo-jms_1.1_spec:1.1.1</ignoredArtifacts>
                                     <propertiesJMeter>
                                         <jmeter.save.saveservice.response_data>true</jmeter.save.saveservice.response_data>
@@ -163,6 +185,16 @@
                                 <configuration>
                                     <source>${project.build.directory}/**/*.jtl</source>
                                     <targetDirectory>${project.build.directory}/testresults/</targetDirectory>
+                                    <!-- Every writer except ChartWriter: the ubuntu-j25 agent has no fonts, so drawing the
+                                         PNG charts fails ("Fontconfig head is null"). The figures are all still written. -->
+                                    <writers>
+                                        <writer implementation="com.lazerycode.jmeter.analyzer.writer.SummaryTextToStdOutWriter"/>
+                                        <writer implementation="com.lazerycode.jmeter.analyzer.writer.SummaryTextToFileWriter"/>
+                                        <writer implementation="com.lazerycode.jmeter.analyzer.writer.SummaryJsonFileWriter"/>
+                                        <writer implementation="com.lazerycode.jmeter.analyzer.writer.HtmlWriter"/>
+                                        <writer implementation="com.lazerycode.jmeter.analyzer.writer.DetailsToCsvWriter"/>
+                                        <writer implementation="com.lazerycode.jmeter.analyzer.writer.DetailsToHtmlWriter"/>
+                                    </writers>
                                 </configuration>
                             </execution>
                         </executions>
