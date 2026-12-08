@@ -4700,6 +4700,71 @@ public class HearingAggregateTest {
         final DraftResultSavedV2 draftResultSavedV2 = (DraftResultSavedV2) eventList.get(0);
         assertThat(draftResultSavedV2.getHearingId(), is(hearingId));
     }
+
+    // An approved amendment cannot be edited; one whose share is refused because a session must be
+    // replaced is reopened for whoever last changed the results - here the amender - whoever pressed Share.
+    @Test
+    public void shouldReopenAnApprovedAmendmentForTheUserWhoMadeIt() {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final LocalDate hearingDay = hearing.getHearingDays().get(0).getSittingDay().toLocalDate();
+        final UUID amendingUserId = randomUUID();
+        approvedAmendment(hearingAggregate, hearing, hearingDay, amendingUserId, randomUUID());
+
+        final List<Object> events = hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId()).collect(toList());
+
+        assertThat(events, hasSize(1));
+        final HearingAmended reopened = (HearingAmended) events.get(0);
+        assertThat(reopened.getHearingId(), is(hearing.getId()));
+        assertThat(reopened.getUserId(), is(amendingUserId));
+        assertThat(reopened.getNewHearingState(), is(SHARED_AMEND_LOCKED_USER_ERROR));
+        // Reopened: a second refused share has nothing left to reopen.
+        assertThat(hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId()).count(), is(0L));
+    }
+
+    @Test
+    public void shouldNotReopenAHearingThatIsNotAnApprovedAmendment() {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        hearingAggregate.apply(new HearingInitiated(hearing));
+
+        assertThat(hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId()).count(), is(0L));
+
+        hearingAggregate.apply(new HearingAmended(hearing.getId(), randomUUID(), SHARED_AMEND_LOCKED_USER_ERROR));
+        assertThat(hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId()).count(), is(0L));
+    }
+
+    // The amender holds the reopened amendment, so the existing rule still makes someone else approve it.
+    @Test
+    public void shouldStillNeedSomeoneOtherThanTheAmenderToApproveAReopenedAmendment() {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final LocalDate hearingDay = hearing.getHearingDays().get(0).getSittingDay().toLocalDate();
+        final UUID amendingUserId = randomUUID();
+        final UUID approvingUserId = randomUUID();
+        approvedAmendment(hearingAggregate, hearing, hearingDay, amendingUserId, approvingUserId);
+        hearingAggregate.reopenAmendmentBlockedAtShare(hearing.getId()).collect(toList());
+        hearingAggregate.apply(ApprovalRequestedV2.approvalRequestedBuilder().withHearingId(hearing.getId()).withUserId(amendingUserId).build());
+
+        assertThat(approves(hearingAggregate, hearing, hearingDay, amendingUserId), is(false));
+        assertThat(approves(hearingAggregate, hearing, hearingDay, approvingUserId), is(true));
+    }
+
+    private static boolean approves(final HearingAggregate hearingAggregate, final Hearing hearing, final LocalDate hearingDay, final UUID userId) {
+        return hearingAggregate.validateResultsAmendments(hearing.getId(), userId, "APPROVE", hearingDay)
+                .anyMatch(ResultAmendmentsValidated.class::isInstance);
+    }
+
+    private static void approvedAmendment(final HearingAggregate hearingAggregate, final Hearing hearing, final LocalDate hearingDay,
+                                          final UUID amendingUserId, final UUID approvingUserId) {
+        hearingAggregate.apply(new HearingInitiated(hearing));
+        hearingAggregate.apply(ResultsSharedV3.builder().withHearing(hearing).withHearingDay(hearingDay).withTargets(List.of())
+                .withNewAmendmentResults(List.of()).build());
+        hearingAggregate.apply(new HearingAmended(hearing.getId(), amendingUserId, SHARED_AMEND_LOCKED_ADMIN_ERROR));
+        hearingAggregate.apply(ApprovalRequestedV2.approvalRequestedBuilder().withHearingId(hearing.getId()).withUserId(amendingUserId).build());
+        hearingAggregate.apply(new ResultAmendmentsValidated(hearing.getId(), approvingUserId, ZonedDateTime.now()));
+    }
+
     @Test
     public void givenHearingWithApplicationAndClonedOffences_whenOffencesAreAlreadyShared_whenApplicationIsSharedAfterShouldGetResultsSharedV3Event() {
 

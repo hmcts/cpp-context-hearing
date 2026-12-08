@@ -35,6 +35,7 @@ import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
 import uk.gov.moj.cpp.hearing.domain.aggregate.ApplicationAggregate;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
+import uk.gov.moj.cpp.hearing.domain.event.HearingAmended;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsValidationFailed;
 
 import java.time.format.DateTimeFormatter;
@@ -208,7 +209,8 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
         final String userIdString = userId != null ? userId.toString() : "";
 
         final DraftValidationResponse resultsValidation = resultsValidationClient.validate(validationRequest, userIdString);
-        final ValidationErrors sessionErrors = sessionAvailabilityValidator.validate(command.getResultLines(), hearingAggregate.getHearing());
+        final SessionAvailabilityValidator.Result sessionCheck = sessionAvailabilityValidator.check(command.getResultLines(), hearingAggregate.getHearing());
+        final ValidationErrors sessionErrors = sessionCheck.errors();
         long end = System.currentTimeMillis();
         LOGGER.info("Validation API call took {} ms for userId={} and for hearingId={}", end - start, userIdString, validationRequest.getHearingId());
 
@@ -225,8 +227,24 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
 
         if (!Boolean.TRUE.equals(validationResponse.getIsValid())) {
             LOGGER.info("Share blocked by validation errors for hearing {}", command.getHearingId());
-            final ResultsValidationFailed failedEvent = buildValidationFailedEvent(command, userIdString, validationResponse);
-            eventStream.append(Stream.of(failedEvent).map(enveloper.withMetadataFrom(envelope)));
+            // An approved amendment cannot be edited, so one refused for something only an edit can
+            // fix is reopened for whoever last changed the results (its lock holder), ahead of the
+            // failure, which says so: their screen unlocks together with the message. It must then be
+            // approved again.
+            final boolean resultsMustChange = !sessionCheck.bookingsToReplace().isEmpty()
+                    || (shareBlocking && !Boolean.TRUE.equals(resultsValidation.getIsValid()));
+            final List<Object> reopened = resultsMustChange
+                    ? hearingAggregate.reopenAmendmentBlockedAtShare(command.getHearingId()).toList()
+                    : List.of();
+            final HearingAmended reopenedAs = reopened.stream()
+                    .filter(HearingAmended.class::isInstance).map(HearingAmended.class::cast)
+                    .findFirst().orElse(null);
+            if (reopenedAs != null) {
+                LOGGER.info("Reopened the approved amendment of hearing {} for its lock holder {}: share blocked", command.getHearingId(), reopenedAs.getUserId());
+            }
+            final ResultsValidationFailed failedEvent = buildValidationFailedEvent(command, userIdString, validationResponse,
+                    sessionCheck.bookingsToReplace(), reopenedAs);
+            eventStream.append(Stream.concat(reopened.stream(), Stream.of(failedEvent)).map(enveloper.withMetadataFrom(envelope)));
             return;
         }
 
@@ -295,7 +313,9 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
 
     private ResultsValidationFailed buildValidationFailedEvent(final ShareDaysResultsCommand command,
                                                                   final String userId,
-                                                                  final DraftValidationResponse validationResponse) {
+                                                                  final DraftValidationResponse validationResponse,
+                                                                  final List<String> bookingsToReplace,
+                                                                  final HearingAmended reopenedAs) {
         return ResultsValidationFailed.builder()
                 .withHearingId(command.getHearingId())
                 .withHearingDay(command.getHearingDay())
@@ -312,6 +332,9 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
                 .withWarnings(validationResponse.getWarnings() != null
                         ? validationResponse.getWarnings() : List.of())
                 .withProcessingTimeMs(validationResponse.getProcessingTimeMs())
+                .withBookingsToReplace(bookingsToReplace)
+                .withHearingState(reopenedAs != null ? reopenedAs.getNewHearingState() : null)
+                .withAmendedByUserId(reopenedAs != null ? reopenedAs.getUserId() : null)
                 .build();
     }
 

@@ -884,6 +884,27 @@ public class HearingAggregate implements Aggregate {
         return (SHARED_AMEND_LOCKED_ADMIN_ERROR == hearingState) || (SHARED_AMEND_LOCKED_USER_ERROR == hearingState);
     }
 
+    /**
+     * Reopens an approved amendment for editing when its share was refused for something only a
+     * change to the results can fix, such as a session that is no longer held. VALIDATED allows no
+     * edit, so without this every share is refused the same way while the user is told to pick
+     * another session.
+     *
+     * <p>The lock goes to whoever last changed the results, not to whoever pressed Share. That is the
+     * amender, unless someone else saved a draft after the approval - VALIDATED lets anyone but the
+     * lock holder save, for example to re-pick a session that must be replaced - and every save makes
+     * its user the lock holder. Approval refuses the lock holder, so the latest changes still need
+     * someone else to approve them before the hearing can be shared. Always
+     * SHARED_AMEND_LOCKED_USER_ERROR: the admin/user distinction is worked out again from the
+     * amendment reasons when the lock holder next amends or saves.
+     */
+    public Stream<Object> reopenAmendmentBlockedAtShare(final UUID hearingId) {
+        if (!VALIDATED.equals(this.hearingState) || isNull(this.amendingSharedHearingUserId)) {
+            return Stream.empty();
+        }
+        return apply(Stream.of(new HearingAmended(hearingId, this.amendingSharedHearingUserId, SHARED_AMEND_LOCKED_USER_ERROR)));
+    }
+
     private boolean isSameUserWhoIsAmendingSharedHearing(final UUID userId) {
         return amendingSharedHearingUserId != null && amendingSharedHearingUserId.equals(userId);
     }

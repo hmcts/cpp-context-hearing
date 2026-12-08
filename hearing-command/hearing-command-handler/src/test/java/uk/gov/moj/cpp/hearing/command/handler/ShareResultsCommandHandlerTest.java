@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
@@ -74,6 +75,7 @@ import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLine;
 import uk.gov.moj.cpp.hearing.domain.HearingState;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
+import uk.gov.moj.cpp.hearing.domain.event.HearingAmended;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselAdded;
 import uk.gov.moj.cpp.hearing.domain.event.DefendantDetailsUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.HearingExtended;
@@ -126,7 +128,7 @@ public class ShareResultsCommandHandlerTest {
     private static UUID metadataId;
     private static ZonedDateTime sharedTime;
     @Spy
-    private final Enveloper enveloper = createEnveloperWithEvents(ResultsShared.class, SaveDraftResultFailed.class, ResultsValidationFailed.class);
+    private final Enveloper enveloper = createEnveloperWithEvents(ResultsShared.class, SaveDraftResultFailed.class, ResultsValidationFailed.class, HearingAmended.class);
     private DefendantDetailsUpdated defendantDetailsUpdated;
     @InjectMocks
     private ShareResultsCommandHandler shareResultsCommandHandler;
@@ -576,7 +578,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingId(command.getHearingId().toString())
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionsHeld());
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(clock.now()).thenReturn(sharedTime);
 
@@ -611,7 +613,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingId(command.getHearingId().toString())
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), eq(hearing))).thenReturn(validationRequest);
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionsHeld());
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(clock.now()).thenReturn(sharedTime);
 
@@ -641,7 +643,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingId(command.getHearingId().toString())
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionsHeld());
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
         final ValidationIssue error = new ValidationIssue()
                 .ruleId("RULE1")
@@ -699,7 +701,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingId(command.getHearingId().toString())
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionsHeld());
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(false));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(false);
         when(clock.now()).thenReturn(sharedTime);
@@ -726,7 +728,7 @@ public class ShareResultsCommandHandlerTest {
                 .isValid(true)
                 .rulesEvaluated(List.of())
                 .errors(new ValidationErrors().errorMessages(List.of()).validationIssues(List.of())));
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionNotHeld("off-1"));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
@@ -753,7 +755,7 @@ public class ShareResultsCommandHandlerTest {
                 .isValid(false)
                 .rulesEvaluated(List.of("RULE1"))
                 .errors(new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(validatorIssue))));
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionNotHeld("off-1"));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
@@ -771,7 +773,7 @@ public class ShareResultsCommandHandlerTest {
         final ShareDaysResultsCommand command = shareDaysCommand();
         givenTheHearing();
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionNotHeld("off-1"));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(false);
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
@@ -796,7 +798,7 @@ public class ShareResultsCommandHandlerTest {
                 .isValid(false)
                 .rulesEvaluated(List.of("RULE1"))
                 .errors(new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(validatorIssue))));
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionNotHeld("off-1"));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(false);
 
         shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
@@ -806,6 +808,100 @@ public class ShareResultsCommandHandlerTest {
         assertThat(event.getErrors().getValidationIssues().stream().map(ValidationIssue::getRuleId).toList(),
                 is(List.of(SessionAvailabilityValidator.RULE_ID)));
         assertThat(event.getErrors().getErrorMessages(), is(List.of()));
+    }
+
+    // An approved amendment cannot be edited, so a share refused for a session that must be replaced
+    // reopens it for its lock holder - in the same append, ahead of the failure, which carries the state
+    // it is now in and names the bookings to replace.
+    @Test
+    public void shouldReopenAnApprovedAmendmentWhenASessionMustBeReplaced() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        final UUID amendingUserId = randomUUID();
+        final HearingAggregate aggregate = givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionNotHeld("off-1"));
+        when(aggregate.reopenAmendmentBlockedAtShare(command.getHearingId()))
+                .thenReturn(Stream.of(new HearingAmended(command.getHearingId(), amendingUserId, HearingState.SHARED_AMEND_LOCKED_USER_ERROR)));
+
+        // pressed by someone else, the approver say: the lock goes to whoever last changed the results
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
+
+        final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();
+        assertThat(appended.stream().map(e -> e.metadata().name()).toList(),
+                is(List.of("hearing.event.amended", "hearing.events.results-validation-failed")));
+        final ResultsValidationFailed event = validationFailedEventFrom(appended.stream());
+        assertThat(event.getHearingState(), is(HearingState.SHARED_AMEND_LOCKED_USER_ERROR));
+        assertThat(event.getAmendedByUserId(), is(amendingUserId));
+        assertThat(event.getBookingsToReplace(), is(List.of("bk-1")));
+    }
+
+    // Nothing to reopen (the hearing was not an approved amendment): the failure carries no state.
+    @Test
+    public void shouldRaiseTheFailureWithoutAStateWhenNothingWasReopened() throws Exception {
+        givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionNotHeld("off-1"));
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(shareDaysCommand()));
+
+        final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();
+        assertThat(appended.stream().map(e -> e.metadata().name()).toList(),
+                is(List.of("hearing.events.results-validation-failed")));
+        final ResultsValidationFailed event = validationFailedEventFrom(appended.stream());
+        assertThat(event.getHearingState(), is((HearingState) null));
+        assertThat(event.getBookingsToReplace(), is(List.of("bk-1")));
+    }
+
+    // A session courtscheduler could not check may get through a later share unchanged: no reopening.
+    @Test
+    public void shouldNotReopenWhenASessionCouldOnlyNotBeChecked() throws Exception {
+        final HearingAggregate aggregate = givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(new SessionAvailabilityValidator.Result(new ValidationErrors()
+                .validationIssues(List.of())
+                .errorMessages(List.of(SessionAvailabilityValidator.NOT_CHECKED_MESSAGE)), List.of()));
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(shareDaysCommand()));
+
+        verify(aggregate, never()).reopenAmendmentBlockedAtShare(any());
+        final ResultsValidationFailed event = validationFailedEventFrom(verifyAppendAndGetArgumentFrom(hearingEventStream));
+        assertThat(event.getHearingState(), is((HearingState) null));
+        assertThat(event.getAmendedByUserId(), is((UUID) null));
+        assertThat(event.getBookingsToReplace(), is(List.of()));
+    }
+
+    // A blocking results-validation failure can only be fixed by changing the results too, so it
+    // reopens an approved amendment just as a session to replace does - with no bookings named.
+    @Test
+    public void shouldReopenAnApprovedAmendmentWhenABlockingValidationFails() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        final UUID amendingUserId = randomUUID();
+        final HearingAggregate aggregate = givenTheHearing();
+        when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse()
+                .isValid(false)
+                .errors(new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(new ValidationIssue()
+                        .ruleId("RULE1")
+                        .severity(ValidationIssue.SeverityEnum.ERROR)
+                        .affectedResultCodes(List.of())
+                        .affectedOffences(List.of(new AffectedOffence().offenceId("off-1").offenceTitle("Offence 1").message("Validation error")))
+                        .affectedDefendants(List.of())
+                        .validationLevel(ValidationIssue.ValidationLevelEnum.OFFENCE))))
+                .warnings(List.of()));
+        when(sessionAvailabilityValidator.check(any(), any())).thenReturn(sessionsHeld());
+        when(aggregate.reopenAmendmentBlockedAtShare(command.getHearingId()))
+                .thenReturn(Stream.of(new HearingAmended(command.getHearingId(), amendingUserId, HearingState.SHARED_AMEND_LOCKED_USER_ERROR)));
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
+
+        final List<JsonEnvelope> appended = verifyAppendAndGetArgumentFrom(hearingEventStream).toList();
+        assertThat(appended.stream().map(e -> e.metadata().name()).toList(),
+                is(List.of("hearing.event.amended", "hearing.events.results-validation-failed")));
+        final ResultsValidationFailed event = validationFailedEventFrom(appended.stream());
+        assertThat(event.getHearingState(), is(HearingState.SHARED_AMEND_LOCKED_USER_ERROR));
+        assertThat(event.getAmendedByUserId(), is(amendingUserId));
+        assertThat(event.getBookingsToReplace(), is(List.of()));
+        assertThat(event.getErrors().getValidationIssues().stream().map(ValidationIssue::getRuleId).toList(), is(List.of("RULE1")));
     }
 
     private ShareDaysResultsCommand shareDaysCommand() {
@@ -830,8 +926,12 @@ public class ShareResultsCommandHandlerTest {
                 objectToJsonObjectConverter.convert(command));
     }
 
-    private static ValidationErrors sessionNotHeld(final String offenceId) {
-        return new ValidationErrors()
+    private static SessionAvailabilityValidator.Result sessionsHeld() {
+        return new SessionAvailabilityValidator.Result(new ValidationErrors(), List.of());
+    }
+
+    private static SessionAvailabilityValidator.Result sessionNotHeld(final String offenceId) {
+        return new SessionAvailabilityValidator.Result(new ValidationErrors()
                 .errorMessages(List.of())
                 .validationIssues(List.of(new ValidationIssue()
                         .ruleId(SessionAvailabilityValidator.RULE_ID)
@@ -840,7 +940,7 @@ public class ShareResultsCommandHandlerTest {
                         .affectedResultCodes(List.of("NHMC"))
                         .affectedOffences(List.of(new AffectedOffence()
                                 .offenceId(offenceId)
-                                .message(SessionAvailabilityValidator.EXPIRED_MESSAGE)))));
+                                .message(SessionAvailabilityValidator.EXPIRED_MESSAGE))))), List.of("bk-1"));
     }
 
     private ResultsValidationFailed validationFailedEventFrom(final Stream<JsonEnvelope> appended) {

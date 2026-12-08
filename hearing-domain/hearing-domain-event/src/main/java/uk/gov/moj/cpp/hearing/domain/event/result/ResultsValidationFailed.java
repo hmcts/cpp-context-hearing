@@ -1,6 +1,7 @@
 package uk.gov.moj.cpp.hearing.domain.event.result;
 
 import uk.gov.justice.domain.annotation.Event;
+import uk.gov.moj.cpp.hearing.domain.HearingState;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
 
@@ -29,6 +30,13 @@ public class ResultsValidationFailed implements Serializable {
     private ValidationErrors errors;
     private List<ValidationIssue> warnings;
     private Integer processingTimeMs;
+    // The bookings courtscheduler said cannot be shared (expired, released or unknown): the lines
+    // carrying them need another session. Empty when the share was refused for anything else.
+    private List<String> bookingsToReplace;
+    // Set only when the refused share reopened an approved amendment for editing: the state the
+    // hearing is now in and who holds its lock, so the screen can unlock together with the message.
+    private HearingState hearingState;
+    private UUID amendedByUserId;
 
     @JsonCreator
     private ResultsValidationFailed(
@@ -42,7 +50,10 @@ public class ResultsValidationFailed implements Serializable {
             @JsonProperty("isValid") final boolean isValid,
             @JsonProperty("errors") final ValidationErrors errors,
             @JsonProperty("warnings") final List<ValidationIssue> warnings,
-            @JsonProperty("processingTimeMs") final Integer processingTimeMs) {
+            @JsonProperty("processingTimeMs") final Integer processingTimeMs,
+            @JsonProperty("bookingsToReplace") final List<String> bookingsToReplace,
+            @JsonProperty("hearingState") final HearingState hearingState,
+            @JsonProperty("amendedByUserId") final UUID amendedByUserId) {
         this.hearingId = hearingId;
         this.hearingDay = hearingDay;
         this.userId = userId;
@@ -54,6 +65,9 @@ public class ResultsValidationFailed implements Serializable {
         this.errors = errors;
         this.warnings = warnings;
         this.processingTimeMs = processingTimeMs;
+        this.bookingsToReplace = bookingsToReplace;
+        this.hearingState = hearingState;
+        this.amendedByUserId = amendedByUserId;
     }
 
     public ResultsValidationFailed() {
@@ -104,6 +118,18 @@ public class ResultsValidationFailed implements Serializable {
         return processingTimeMs;
     }
 
+    public List<String> getBookingsToReplace() {
+        return bookingsToReplace;
+    }
+
+    public HearingState getHearingState() {
+        return hearingState;
+    }
+
+    public UUID getAmendedByUserId() {
+        return amendedByUserId;
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -121,6 +147,9 @@ public class ResultsValidationFailed implements Serializable {
         private ValidationErrors errors;
         private List<ValidationIssue> warnings;
         private Integer processingTimeMs;
+        private List<String> bookingsToReplace;
+        private HearingState hearingState;
+        private UUID amendedByUserId;
 
         public Builder withHearingId(final UUID hearingId) {
             this.hearingId = hearingId;
@@ -177,9 +206,25 @@ public class ResultsValidationFailed implements Serializable {
             return this;
         }
 
+        public Builder withBookingsToReplace(final List<String> bookingsToReplace) {
+            this.bookingsToReplace = bookingsToReplace;
+            return this;
+        }
+
+        public Builder withHearingState(final HearingState hearingState) {
+            this.hearingState = hearingState;
+            return this;
+        }
+
+        public Builder withAmendedByUserId(final UUID amendedByUserId) {
+            this.amendedByUserId = amendedByUserId;
+            return this;
+        }
+
         public ResultsValidationFailed build() {
             return new ResultsValidationFailed(hearingId, hearingDay, userId, validationId, timestamp, mode,
-                    rulesEvaluated, isValid, errors, warnings, processingTimeMs);
+                    rulesEvaluated, isValid, errors, warnings, processingTimeMs, bookingsToReplace,
+                    hearingState, amendedByUserId);
         }
     }
 }
