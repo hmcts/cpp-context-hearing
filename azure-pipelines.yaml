@@ -6,11 +6,13 @@ trigger:
     include:
       - main
       - 'team/*'
+      # TEMPORARY (LPT-2752): build and publish an image on every commit to this branch so it can
+      # be deployed to an STE for testing. Revert this, and the -lpt-2752 pom version, before merging.
+      - 'dev/LPT-2752-amend-reshare-lock-fix'
     exclude:
       - 'dev/release-*'
-  paths:
-    include:
-      - '*'
+  # No paths filter: Azure DevOps supports wildcards in branch filters but not in path filters, so
+  # `paths: include: ['*']` matched a literal path "*" and no push ever queued a run (as on team/ras).
 
 pr:
   - '*'
