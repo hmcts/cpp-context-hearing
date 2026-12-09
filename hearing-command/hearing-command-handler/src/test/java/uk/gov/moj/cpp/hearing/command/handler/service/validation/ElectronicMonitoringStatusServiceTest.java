@@ -231,6 +231,43 @@ class ElectronicMonitoringStatusServiceTest {
     }
 
     @Test
+    void shouldReadATimestampInZuluTime() {
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1));
+        when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
+                .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-12-07T23:59:59.999Z")))));
+
+        electronicMonitoringStatusService.applyTo(request);
+
+        assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
+    }
+
+    @Test
+    void shouldApplyTheTimestampOffsetWhenWorkingOutTheUkDate() {
+        // 23:30 at -01:00 on 7 Dec is 00:30 UK time on 8 Dec, the hearing day, so EM was set at this hearing.
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1));
+        when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
+                .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-12-07T23:30:00-01:00")))));
+
+        electronicMonitoringStatusService.applyTo(request);
+
+        assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
+    }
+
+    @Test
+    void shouldConvertATimestampWithoutAnOffsetFromUtcToBritishSummerTime() {
+        // Read as UTC, 23:30 on 30 Jun is 00:30 BST on 1 Jul, the hearing day. Read as UK local time it
+        // would be 30 Jun and wrongly flagged.
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1))
+                .hearingDay(LocalDate.of(2026, 7, 1));
+        when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
+                .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-06-30T23:30:00")))));
+
+        electronicMonitoringStatusService.applyTo(request);
+
+        assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
+    }
+
+    @Test
     void shouldBeApplicationScopedLikeTheOtherValidationServices() {
         assertThat(ElectronicMonitoringStatusService.class.isAnnotationPresent(ApplicationScoped.class), is(true));
     }

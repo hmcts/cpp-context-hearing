@@ -15,11 +15,12 @@ import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationRequ
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.OffenceDto;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoField;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -56,6 +57,12 @@ public class ElectronicMonitoringStatusService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ElectronicMonitoringStatusService.class);
     private static final ZoneId UK_ZONE = ZoneId.of("Europe/London");
+    /** ISO date-time with an optional offset; a timestamp without one is read as UTC. */
+    private static final DateTimeFormatter EM_TIMESTAMP_FORMAT = new DateTimeFormatterBuilder()
+            .append(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+            .optionalStart().appendOffsetId().optionalEnd()
+            .parseDefaulting(ChronoField.OFFSET_SECONDS, 0)
+            .toFormatter();
 
     @Inject
     @ServiceComponent(COMMAND_API)
@@ -149,15 +156,11 @@ public class ElectronicMonitoringStatusService {
             return null;
         }
         try {
-            return OffsetDateTime.parse(timestamp).atZoneSameInstant(UK_ZONE).toLocalDate();
-        } catch (final DateTimeParseException withoutOffset) {
-            try {
-                return LocalDateTime.parse(timestamp).atOffset(ZoneOffset.UTC).atZoneSameInstant(UK_ZONE).toLocalDate();
-            } catch (final DateTimeParseException e) {
-                LOGGER.warn("Offence {} has active electronic monitoring but an unparseable emLastModifiedTime; not EM-flagged",
-                        offenceId);
-                return null;
-            }
+            return OffsetDateTime.parse(timestamp, EM_TIMESTAMP_FORMAT).atZoneSameInstant(UK_ZONE).toLocalDate();
+        } catch (final DateTimeParseException e) {
+            LOGGER.warn("Offence {} has active electronic monitoring but an unparseable emLastModifiedTime; not EM-flagged",
+                    offenceId);
+            return null;
         }
     }
 }
