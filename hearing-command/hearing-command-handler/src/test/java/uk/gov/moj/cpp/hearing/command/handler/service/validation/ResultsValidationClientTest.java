@@ -10,6 +10,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.test.utils.core.reflection.ReflectionUtil.setField;
 
@@ -33,6 +36,7 @@ import org.apache.http.client.methods.HttpPost;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -49,6 +53,9 @@ class ResultsValidationClientTest {
 
     @Mock
     private FeatureControlGuard featureControlGuard;
+
+    @Mock
+    private ElectronicMonitoringStatusService electronicMonitoringStatusService;
 
     private final ObjectMapper objectMapper = new ObjectMapperProducer().objectMapper();
 
@@ -239,29 +246,62 @@ class ResultsValidationClientTest {
     }
 
     @Test
-    void isValidationEnabled_trueWhenToggleOnAndEnabled() {
-        assertThat(resultsValidationClient.isValidationEnabled(), is(true));
+    void shouldApplyElectronicMonitoringStatusBeforeCallingTheValidator() throws Exception {
+        mockHttpResponse(200, """
+                {"validationId":"abc","isValid":true,"errors":{"errorMessages":[],"validationIssues":[]},"warnings":[],"rulesEvaluated":[],"processingTimeMs":1}
+                """);
+        final DraftValidationRequest request = buildRequest();
+
+        resultsValidationClient.validate(request, "user-123");
+
+        final InOrder inOrder = inOrder(electronicMonitoringStatusService, httpClient);
+        inOrder.verify(electronicMonitoringStatusService).applyTo(request);
+        inOrder.verify(httpClient).execute(any(HttpPost.class));
     }
 
     @Test
-    void isValidationEnabled_falseWhenToggleOff() {
+    void shouldCheckTheFeatureToggleOncePerValidation() throws Exception {
+        mockHttpResponse(200, """
+                {"validationId":"abc","isValid":true,"errors":{"errorMessages":[],"validationIssues":[]},"warnings":[],"rulesEvaluated":[],"processingTimeMs":1}
+                """);
+
+        resultsValidationClient.validate(buildRequest(), "user-123");
+
+        verify(featureControlGuard, times(1)).isFeatureEnabled("ResultsValidation");
+    }
+
+    @Test
+    void shouldNotLookUpElectronicMonitoringStatusWhenToggleIsOff() throws Exception {
         when(featureControlGuard.isFeatureEnabled("ResultsValidation")).thenReturn(false);
 
-        assertThat(resultsValidationClient.isValidationEnabled(), is(false));
+        resultsValidationClient.validate(buildRequest(), "user-123");
+
+        verifyNoInteractions(electronicMonitoringStatusService);
+        verify(httpClient, never()).execute(any());
     }
 
     @Test
-    void isValidationEnabled_trueWhenToggleLookupFails() {
-        when(featureControlGuard.isFeatureEnabled("ResultsValidation")).thenThrow(new RuntimeException("feature store unavailable"));
-
-        assertThat(resultsValidationClient.isValidationEnabled(), is(true));
-    }
-
-    @Test
-    void isValidationEnabled_falseWhenStaticallyDisabled() {
+    void shouldNotLookUpElectronicMonitoringStatusWhenStaticallyDisabled() throws Exception {
         setField(resultsValidationClient, "enabled", "false");
 
-        assertThat(resultsValidationClient.isValidationEnabled(), is(false));
+        resultsValidationClient.validate(buildRequest(), "user-123");
+
+        verifyNoInteractions(electronicMonitoringStatusService);
+        verify(httpClient, never()).execute(any());
+    }
+
+    @Test
+    void shouldStillCallTheValidatorWhenToggleLookupFails() throws Exception {
+        when(featureControlGuard.isFeatureEnabled("ResultsValidation")).thenThrow(new RuntimeException("feature store unavailable"));
+        mockHttpResponse(200, """
+                {"validationId":"abc","isValid":true,"errors":{"errorMessages":[],"validationIssues":[]},"warnings":[],"rulesEvaluated":[],"processingTimeMs":1}
+                """);
+        final DraftValidationRequest request = buildRequest();
+
+        resultsValidationClient.validate(request, "user-123");
+
+        verify(electronicMonitoringStatusService).applyTo(request);
+        verify(httpClient).execute(any(HttpPost.class));
     }
 
     @Test

@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.enterprise.context.ApplicationScoped;
 import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
@@ -193,14 +194,45 @@ class ElectronicMonitoringStatusServiceTest {
     }
 
     @Test
-    void shouldFlagOffenceOnEmStatusAloneWhenTheHearingDayIsUnknown() {
+    void shouldNotFlagOffenceWhenTheHearingDayIsUnknown() {
         final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1)).hearingDay(null);
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
-                .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-12-08T09:00:00.000Z")))));
+                .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-11-20T10:15:30.000Z")))));
+
+        electronicMonitoringStatusService.applyTo(request);
+
+        assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
+    }
+
+    @Test
+    void shouldReadEmLastModifiedTimeWithAnOffsetOrWithoutOne() {
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1, OFFENCE_2));
+        when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
+                .add(defendant(DEFENDANT_1,
+                        trackingStatus(OFFENCE_1, true, "2026-11-20T10:15:30+01:00"),
+                        trackingStatus(OFFENCE_2, true, "2026-11-20T10:15:30.000")))));
 
         electronicMonitoringStatusService.applyTo(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
+        assertThat(offence(request, OFFENCE_2).getHasActiveElectronicMonitoring(), is(true));
+    }
+
+    @Test
+    void shouldTreatATimestampWithoutAnOffsetAsUtc() {
+        // 23:30 UTC on 7 Dec is 23:30 UK time (GMT in December): still before the 8 Dec hearing day.
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1));
+        when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
+                .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-12-07T23:30:00")))));
+
+        electronicMonitoringStatusService.applyTo(request);
+
+        assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
+    }
+
+    @Test
+    void shouldBeApplicationScopedLikeTheOtherValidationServices() {
+        assertThat(ElectronicMonitoringStatusService.class.isAnnotationPresent(ApplicationScoped.class), is(true));
     }
 
     @Test

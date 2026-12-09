@@ -57,6 +57,9 @@ public class ResultsValidationClient implements ResultsValidator {
     @Inject
     private FeatureControlGuard featureControlGuard;
 
+    @Inject
+    private ElectronicMonitoringStatusService electronicMonitoringStatusService;
+
     public ResultsValidationClient() {
     }
 
@@ -65,6 +68,7 @@ public class ResultsValidationClient implements ResultsValidator {
         if (!isValidationEnabled()) {
             return passThrough();
         }
+        applyElectronicMonitoringStatus(request);
 
         try {
             final HttpPost httpPost = new HttpPost(validationUrl);
@@ -97,8 +101,7 @@ public class ResultsValidationClient implements ResultsValidator {
         }
     }
 
-    @Override
-    public boolean isValidationEnabled() {
+    private boolean isValidationEnabled() {
         try {
             if (!featureControlGuard.isFeatureEnabled("ResultsValidation")) {
                 LOGGER.debug("ResultsValidation feature toggle is OFF, skipping validation");
@@ -113,6 +116,18 @@ public class ResultsValidationClient implements ResultsValidator {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Sets hasActiveElectronicMonitoring on the request (DR-EMON-017). Done here, after the single
+     * enabled check, so the results lookup only runs when the validator is actually called. Timed
+     * separately so a slow results context is not mistaken for a slow validator.
+     */
+    private void applyElectronicMonitoringStatus(final DraftValidationRequest request) {
+        final long start = System.currentTimeMillis();
+        electronicMonitoringStatusService.applyTo(request);
+        LOGGER.info("Electronic monitoring status lookup took {} ms for hearingId={}",
+                System.currentTimeMillis() - start, request.getHearingId());
     }
 
     @Override

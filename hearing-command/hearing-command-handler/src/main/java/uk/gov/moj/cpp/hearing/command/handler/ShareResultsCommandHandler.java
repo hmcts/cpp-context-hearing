@@ -26,7 +26,6 @@ import uk.gov.moj.cpp.hearing.command.result.ShareResultsCommand;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.command.result.UpdateDaysResultLinesStatusCommand;
 import uk.gov.moj.cpp.hearing.command.result.UpdateResultLinesStatusCommand;
-import uk.gov.moj.cpp.hearing.command.handler.service.validation.ElectronicMonitoringStatusService;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ResultsValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.SessionAvailabilityValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ValidationRequestMapper;
@@ -78,9 +77,6 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
 
     @Inject
     private ValidationRequestMapper validationRequestMapper;
-
-    @Inject
-    private ElectronicMonitoringStatusService electronicMonitoringStatusService;
 
     @Inject
     private SessionAvailabilityValidator sessionAvailabilityValidator;
@@ -209,9 +205,6 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
         final HearingAggregate hearingAggregate = aggregateService.get(eventStream, HearingAggregate.class);
 
         final DraftValidationRequest validationRequest = validationRequestMapper.toValidationRequest(command, hearingAggregate.getHearing());
-        if (resultsValidationClient.isValidationEnabled()) {
-            electronicMonitoringStatusService.applyTo(validationRequest);
-        }
         final String userIdString = userId != null ? userId.toString() : "";
 
         final DraftValidationResponse resultsValidation = resultsValidationClient.validate(validationRequest, userIdString);

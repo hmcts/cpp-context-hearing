@@ -15,14 +15,17 @@ import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationRequ
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.OffenceDto;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import javax.enterprise.context.ApplicationScoped;
 import javax.inject.Inject;
 import javax.json.JsonObject;
 import javax.json.JsonString;
@@ -42,8 +45,11 @@ import org.slf4j.LoggerFactory;
  * an offence whose EM was imposed at this hearing is not flagged.
  *
  * <p>Fails open: if the query fails, every offence is sent as not flagged and sharing carries on,
- * in line with the validator call itself not blocking a share on an outage.
+ * in line with the validator call itself not blocking a share on an outage. Offences whose EM
+ * timestamp is missing or unreadable, or whose hearing day is unknown, are not flagged either
+ * (matching the UI) and are logged with the offence id.
  */
+@ApplicationScoped
 public class ElectronicMonitoringStatusService {
 
     static final String RESULTS_GET_DEFENDANTS_TRACKING_STATUS = "results.get-defendants-tracking-status";
@@ -111,8 +117,14 @@ public class ElectronicMonitoringStatusService {
         if (!isTrue(trackingStatus.get("emStatus"))) {
             return false;
         }
-        final LocalDate emLastModifiedDay = toUkDate(trackingStatus.getString("emLastModifiedTime", null));
-        return emLastModifiedDay != null && (hearingDay == null || emLastModifiedDay.isBefore(hearingDay));
+        final String offenceId = trackingStatus.getString("offenceId", null);
+        if (hearingDay == null) {
+            LOGGER.warn("No hearing day on the results validation request; offence {} with active electronic monitoring is not EM-flagged",
+                    offenceId);
+            return false;
+        }
+        final LocalDate emLastModifiedDay = toUkDate(trackingStatus.getString("emLastModifiedTime", null), offenceId);
+        return emLastModifiedDay != null && emLastModifiedDay.isBefore(hearingDay);
     }
 
     private static boolean isTrue(final JsonValue value) {
@@ -127,15 +139,25 @@ public class ElectronicMonitoringStatusService {
                 && "true".equalsIgnoreCase(((JsonString) value).getString());
     }
 
-    private static LocalDate toUkDate(final String timestamp) {
+    /**
+     * UK calendar date of an EM timestamp. The results schema declares {@code date-time}, so an
+     * offset is expected; a timestamp without one is read as UTC, the platform's storage convention.
+     */
+    private static LocalDate toUkDate(final String timestamp, final String offenceId) {
         if (timestamp == null || timestamp.isBlank()) {
+            LOGGER.warn("Offence {} has active electronic monitoring but no emLastModifiedTime; not EM-flagged", offenceId);
             return null;
         }
         try {
-            return ZonedDateTime.parse(timestamp).withZoneSameInstant(UK_ZONE).toLocalDate();
-        } catch (final DateTimeParseException e) {
-            LOGGER.warn("Unparseable emLastModifiedTime in results tracking status; treating offence as not EM-flagged");
-            return null;
+            return OffsetDateTime.parse(timestamp).atZoneSameInstant(UK_ZONE).toLocalDate();
+        } catch (final DateTimeParseException withoutOffset) {
+            try {
+                return LocalDateTime.parse(timestamp).atOffset(ZoneOffset.UTC).atZoneSameInstant(UK_ZONE).toLocalDate();
+            } catch (final DateTimeParseException e) {
+                LOGGER.warn("Offence {} has active electronic monitoring but an unparseable emLastModifiedTime; not EM-flagged",
+                        offenceId);
+                return null;
+            }
         }
     }
 }

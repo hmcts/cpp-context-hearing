@@ -11,10 +11,8 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.core.IsNull.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
@@ -84,7 +82,6 @@ import uk.gov.moj.cpp.hearing.domain.event.NowsVariantsSavedEvent;
 import uk.gov.moj.cpp.hearing.domain.event.ProsecutionCounselAdded;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ResultsValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.SessionAvailabilityValidator;
-import uk.gov.moj.cpp.hearing.command.handler.service.validation.ElectronicMonitoringStatusService;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ValidationRequestMapper;
 import uk.gov.moj.cpp.hearing.domain.event.result.DraftResultSaved;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsShared;
@@ -110,7 +107,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -148,8 +144,6 @@ public class ShareResultsCommandHandlerTest {
     private ResultsValidator resultsValidationClient;
     @Mock
     private ValidationRequestMapper validationRequestMapper;
-    @Mock
-    private ElectronicMonitoringStatusService electronicMonitoringStatusService;
     @Mock
     private SessionAvailabilityValidator sessionAvailabilityValidator;
     @Spy
@@ -647,7 +641,6 @@ public class ShareResultsCommandHandlerTest {
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), eq(hearing))).thenReturn(validationRequest);
         when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
-        when(resultsValidationClient.isValidationEnabled()).thenReturn(true);
         when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(clock.now()).thenReturn(sharedTime);
 
@@ -659,39 +652,8 @@ public class ShareResultsCommandHandlerTest {
 
         assertThat(hearing.getProsecutionCases(), is(not(empty())));
         verify(validationRequestMapper).toValidationRequest(any(), eq(hearing));
-        final InOrder emBeforeValidation = inOrder(electronicMonitoringStatusService, resultsValidationClient);
-        emBeforeValidation.verify(electronicMonitoringStatusService).applyTo(validationRequest);
-        emBeforeValidation.verify(resultsValidationClient).validate(eq(validationRequest), any());
-        verify(hearingEventStream).append(any());
-    }
-
-    @Test
-    public void shouldNotLookUpElectronicMonitoringStatusWhenValidationIsDisabled() throws Exception {
-        final ShareDaysResultsCommand command = TestTemplates.ShareResultsCommandTemplates
-                .standardShareResultsPerDaysCommandTemplate(initiateHearingCommand.getHearing().getId())
-                .setResultLines(List.of());
-        final Hearing hearing = initiateHearingCommand.getHearing();
-        final HearingAggregate mockAggregate = mock(HearingAggregate.class);
-        when(mockAggregate.getHearing()).thenReturn(hearing);
-        when(mockAggregate.shareResultForDay(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Stream.empty());
-        when(aggregateService.get(hearingEventStream, HearingAggregate.class)).thenReturn(mockAggregate);
-        final DraftValidationRequest validationRequest = new DraftValidationRequest()
-                .hearingId(command.getHearingId().toString())
-                .hearingDay(command.getHearingDay());
-        when(validationRequestMapper.toValidationRequest(any(), eq(hearing))).thenReturn(validationRequest);
-        when(resultsValidationClient.isValidationEnabled()).thenReturn(false);
-        when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
-        when(clock.now()).thenReturn(sharedTime);
-
-        final JsonEnvelope envelope = envelopeFrom(
-                metadataOf(metadataId, "hearing.command.share-days-results").withUserId(randomUUID().toString()),
-                objectToJsonObjectConverter.convert(command));
-
-        shareResultsCommandHandler.shareResultForDay(envelope);
-
-        verify(electronicMonitoringStatusService, never()).applyTo(any());
         verify(resultsValidationClient).validate(eq(validationRequest), any());
+        verify(hearingEventStream).append(any());
     }
 
     @Test
