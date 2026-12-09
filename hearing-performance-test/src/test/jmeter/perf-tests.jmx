@@ -1149,26 +1149,26 @@ def startTime = System.currentTimeMillis()
 log.info(&quot;Polling for hearing &quot; + hearingId + &quot; with timeout &quot; + pollerTimeout + &quot;ms and interval &quot; + pollInterval + &quot;ms&quot;)
 println(&quot;Polling for hearing &quot; + hearingId + &quot; with timeout &quot; + pollerTimeout + &quot;ms and interval &quot; + pollInterval + &quot;ms&quot;)
 def found = false
- def conn = null
+while (!found &amp;&amp; (System.currentTimeMillis() - startTime) &lt; pollerTimeout) {
+    // Borrow a connection for each check only. Holding one for the whole poll (sleeps included) starves
+    // JMeter's shared pool when hundreds of threads poll at once.
+    def conn = org.apache.jmeter.protocol.jdbc.config.DataSourceElement.getConnection(&quot;hearingviewstore&quot;)
     try {
-        conn = org.apache.jmeter.protocol.jdbc.config.DataSourceElement.getConnection(&quot;hearingviewstore&quot;)
-	   while (!found &amp;&amp; (System.currentTimeMillis() - startTime) &lt; pollerTimeout) {
-	        def ps = conn.prepareStatement(&quot;SELECT count(*) FROM ha_hearing WHERE id = ?::uuid&quot;)
-	        ps.setString(1, hearingId)
-	        def rs = ps.executeQuery()
-	        if (rs.next() &amp;&amp; rs.getInt(1) &gt; 0) {
-	            found = true
-	        }
-	        rs.close()
-	        ps.close()
-	   
-  		    if (!found) {
-		        Thread.sleep(pollInterval)
-		    }
-	    }
-     } finally {
-        if (conn != null) conn.close()
+        def ps = conn.prepareStatement(&quot;SELECT count(*) FROM ha_hearing WHERE id = ?::uuid&quot;)
+        ps.setString(1, hearingId)
+        def rs = ps.executeQuery()
+        if (rs.next() &amp;&amp; rs.getInt(1) &gt; 0) {
+            found = true
+        }
+        rs.close()
+        ps.close()
+    } finally {
+        conn.close()
     }
+    if (!found) {
+        Thread.sleep(pollInterval)
+    }
+}
 
 
 def elapsed = System.currentTimeMillis() - startTime
@@ -1708,26 +1708,26 @@ def startTime = System.currentTimeMillis()
 log.info(&quot;Polling for hearing &quot; + hearingId + &quot; with timeout &quot; + pollerTimeout + &quot;ms and interval &quot; + pollInterval + &quot;ms&quot;)
 println(&quot;Polling for hearing &quot; + hearingId + &quot; with timeout &quot; + pollerTimeout + &quot;ms and interval &quot; + pollInterval + &quot;ms&quot;)
 def found = false
- def conn = null
+while (!found &amp;&amp; (System.currentTimeMillis() - startTime) &lt; pollerTimeout) {
+    // Borrow a connection for each check only. Holding one for the whole poll (sleeps included) starves
+    // JMeter's shared pool when hundreds of threads poll at once.
+    def conn = org.apache.jmeter.protocol.jdbc.config.DataSourceElement.getConnection(&quot;hearingviewstore&quot;)
     try {
-        conn = org.apache.jmeter.protocol.jdbc.config.DataSourceElement.getConnection(&quot;hearingviewstore&quot;)
-	   while (!found &amp;&amp; (System.currentTimeMillis() - startTime) &lt; pollerTimeout) {
-	        def ps = conn.prepareStatement(&quot;SELECT count(*) FROM ha_hearing WHERE id = ?::uuid&quot;)
-	        ps.setString(1, hearingId)
-	        def rs = ps.executeQuery()
-	        if (rs.next() &amp;&amp; rs.getInt(1) &gt; 0) {
-	            found = true
-	        }
-	        rs.close()
-	        ps.close()
-	   
-  		    if (!found) {
-		        Thread.sleep(pollInterval)
-		    }
-	    }
-     } finally {
-        if (conn != null) conn.close()
+        def ps = conn.prepareStatement(&quot;SELECT count(*) FROM ha_hearing WHERE id = ?::uuid&quot;)
+        ps.setString(1, hearingId)
+        def rs = ps.executeQuery()
+        if (rs.next() &amp;&amp; rs.getInt(1) &gt; 0) {
+            found = true
+        }
+        rs.close()
+        ps.close()
+    } finally {
+        conn.close()
     }
+    if (!found) {
+        Thread.sleep(pollInterval)
+    }
+}
 
 
 def elapsed = System.currentTimeMillis() - startTime
@@ -2033,26 +2033,26 @@ def startTime = System.currentTimeMillis()
 log.info(&quot;Polling for hearing &quot; + hearingId + &quot; with timeout &quot; + pollerTimeout + &quot;ms and interval &quot; + pollInterval + &quot;ms&quot;)
 println(&quot;Polling for hearing &quot; + hearingId + &quot; with timeout &quot; + pollerTimeout + &quot;ms and interval &quot; + pollInterval + &quot;ms&quot;)
 def found = false
- def conn = null
+while (!found &amp;&amp; (System.currentTimeMillis() - startTime) &lt; pollerTimeout) {
+    // Borrow a connection for each check only. Holding one for the whole poll (sleeps included) starves
+    // JMeter's shared pool when hundreds of threads poll at once.
+    def conn = org.apache.jmeter.protocol.jdbc.config.DataSourceElement.getConnection(&quot;hearingviewstore&quot;)
     try {
-        conn = org.apache.jmeter.protocol.jdbc.config.DataSourceElement.getConnection(&quot;hearingviewstore&quot;)
-	   while (!found &amp;&amp; (System.currentTimeMillis() - startTime) &lt; pollerTimeout) {
-	        def ps = conn.prepareStatement(&quot;SELECT count(*) FROM ha_hearing WHERE id = ?::uuid&quot;)
-	        ps.setString(1, hearingId)
-	        def rs = ps.executeQuery()
-	        if (rs.next() &amp;&amp; rs.getInt(1) &gt; 0) {
-	            found = true
-	        }
-	        rs.close()
-	        ps.close()
-	   
-  		    if (!found) {
-		        Thread.sleep(pollInterval)
-		    }
-	    }
-     } finally {
-        if (conn != null) conn.close()
+        def ps = conn.prepareStatement(&quot;SELECT count(*) FROM ha_hearing WHERE id = ?::uuid&quot;)
+        ps.setString(1, hearingId)
+        def rs = ps.executeQuery()
+        if (rs.next() &amp;&amp; rs.getInt(1) &gt; 0) {
+            found = true
+        }
+        rs.close()
+        ps.close()
+    } finally {
+        conn.close()
     }
+    if (!found) {
+        Thread.sleep(pollInterval)
+    }
+}
 
 
 def elapsed = System.currentTimeMillis() - startTime
@@ -2544,26 +2544,26 @@ def startTime = System.currentTimeMillis()
 log.info(&quot;Polling for hearing &quot; + hearingId + &quot; with timeout &quot; + pollerTimeout + &quot;ms and interval &quot; + pollInterval + &quot;ms&quot;)
 println(&quot;Polling for hearing &quot; + hearingId + &quot; with timeout &quot; + pollerTimeout + &quot;ms and interval &quot; + pollInterval + &quot;ms&quot;)
 def found = false
- def conn = null
+while (!found &amp;&amp; (System.currentTimeMillis() - startTime) &lt; pollerTimeout) {
+    // Borrow a connection for each check only. Holding one for the whole poll (sleeps included) starves
+    // JMeter's shared pool when hundreds of threads poll at once.
+    def conn = org.apache.jmeter.protocol.jdbc.config.DataSourceElement.getConnection(&quot;hearingviewstore&quot;)
     try {
-        conn = org.apache.jmeter.protocol.jdbc.config.DataSourceElement.getConnection(&quot;hearingviewstore&quot;)
-	   while (!found &amp;&amp; (System.currentTimeMillis() - startTime) &lt; pollerTimeout) {
-	        def ps = conn.prepareStatement(&quot;SELECT count(*) FROM ha_hearing WHERE id = ?::uuid&quot;)
-	        ps.setString(1, hearingId)
-	        def rs = ps.executeQuery()
-	        if (rs.next() &amp;&amp; rs.getInt(1) &gt; 0) {
-	            found = true
-	        }
-	        rs.close()
-	        ps.close()
-	   
-  		    if (!found) {
-		        Thread.sleep(pollInterval)
-		    }
-	    }
-     } finally {
-        if (conn != null) conn.close()
+        def ps = conn.prepareStatement(&quot;SELECT count(*) FROM ha_hearing WHERE id = ?::uuid&quot;)
+        ps.setString(1, hearingId)
+        def rs = ps.executeQuery()
+        if (rs.next() &amp;&amp; rs.getInt(1) &gt; 0) {
+            found = true
+        }
+        rs.close()
+        ps.close()
+    } finally {
+        conn.close()
     }
+    if (!found) {
+        Thread.sleep(pollInterval)
+    }
+}
 
 
 def elapsed = System.currentTimeMillis() - startTime
