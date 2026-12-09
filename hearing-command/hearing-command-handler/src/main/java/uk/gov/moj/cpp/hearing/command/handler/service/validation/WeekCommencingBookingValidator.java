@@ -280,6 +280,7 @@ public class WeekCommencingBookingValidator {
                 LOGGER.warn("WC booking {} has NHCCS line with fixedDate/HDATE prompt ({})", bookingId, WC_DATE_TYPE);
                 return HAS_FIXED_DATE_MESSAGE;
             }
+            // sessionDate absent means the slot exists but the scheduler did not return its date; skip the date check rather than block a valid booking.
             if (sessionDate != null && !datesMatch(wcDate, sessionDate)) {
                 LOGGER.warn("WC booking {}: weekCommencing={} does not match sessionDate={} ({})",
                         bookingId, wcDate, sessionDate, WC_WEEK_MISMATCH);
