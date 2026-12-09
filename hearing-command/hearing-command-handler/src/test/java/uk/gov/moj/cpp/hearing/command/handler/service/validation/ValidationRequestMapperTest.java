@@ -1369,6 +1369,243 @@ class ValidationRequestMapperTest {
                 .build();
     }
 
+    // ELMONDET / EMREQ / EMREQV / EMSO are Yes/No results: the UI records "Yes" only by adding the
+    // Yes child result line (e.g. NORDR under ELMONDET). The validator sees no parent/child links, so
+    // the answer is sent as a prompt keyed by the parent's short code (DR-EMON-017 continuing EM).
+    @Test
+    void shouldSendYesForElectronicMonitoringRequiredResultWithAChildResultLine() {
+        final UUID parentId = randomUUID();
+        final UUID childId = randomUUID();
+        final ShareDaysResultsCommand command = buildCommand(randomUUID(), LocalDate.now(), List.of(
+                emLine(parentId, "elmondet", List.of(childId)),
+                emLine(childId, "nordr", List.of())));
+
+        final DraftValidationRequest request = mapper.toValidationRequest(command, Hearing.hearing().build());
+
+        final ResultLineDto parent = resultLine(request, parentId);
+        assertThat(parent.getPrompts(), hasSize(1));
+        assertThat(parent.getPrompts().get(0).getPromptRef(), is("ELMONDET"));
+        assertThat(parent.getPrompts().get(0).getPromptValue(), is("Yes"));
+    }
+
+    @Test
+    void shouldSendNoForElectronicMonitoringRequiredResultWithoutAChildResultLine() {
+        final UUID parentId = randomUUID();
+        final ShareDaysResultsCommand command = buildCommand(randomUUID(), LocalDate.now(), List.of(
+                emLine(parentId, "EMREQ", List.of())));
+
+        final DraftValidationRequest request = mapper.toValidationRequest(command, Hearing.hearing().build());
+
+        final ResultLineDto parent = resultLine(request, parentId);
+        assertThat(parent.getPrompts(), hasSize(1));
+        assertThat(parent.getPrompts().get(0).getPromptRef(), is("EMREQ"));
+        assertThat(parent.getPrompts().get(0).getPromptValue(), is("No"));
+    }
+
+    @Test
+    void shouldSendNoForElectronicMonitoringRequiredResultWhoseOnlyChildIsDeleted() {
+        final UUID parentId = randomUUID();
+        final UUID childId = randomUUID();
+        final SharedResultsCommandResultLineV2 deletedChild = SharedResultsCommandResultLineV2
+                .sharedResultsCommandResultLine()
+                .withResultLineId(childId)
+                .withShortCode("nordr")
+                .withDefendantId(randomUUID())
+                .withOffenceId(randomUUID())
+                .withIsDeleted(true)
+                .build();
+        final ShareDaysResultsCommand command = buildCommand(randomUUID(), LocalDate.now(), List.of(
+                emLine(parentId, "ELMONDET", List.of(childId)), deletedChild));
+
+        final DraftValidationRequest request = mapper.toValidationRequest(command, Hearing.hearing().build());
+
+        assertThat(resultLine(request, parentId).getPrompts().get(0).getPromptValue(), is("No"));
+    }
+
+    @Test
+    void shouldKeepExistingPromptsAndAppendTheElectronicMonitoringAnswer() {
+        final UUID parentId = randomUUID();
+        final UUID childId = randomUUID();
+        final SharedResultsCommandResultLineV2 parent = SharedResultsCommandResultLineV2
+                .sharedResultsCommandResultLine()
+                .withResultLineId(parentId)
+                .withShortCode("EMSO")
+                .withDefendantId(randomUUID())
+                .withOffenceId(randomUUID())
+                .withChildResultLineIds(List.of(childId))
+                .withPrompts(List.of(new SharedResultsCommandPrompt(randomUUID(), "someLabel", null, "x", null, null, "someRef")))
+                .build();
+        final ShareDaysResultsCommand command = buildCommand(randomUUID(), LocalDate.now(), List.of(
+                parent, emLine(childId, "child", List.of())));
+
+        final DraftValidationRequest request = mapper.toValidationRequest(command, Hearing.hearing().build());
+
+        final ResultLineDto mapped = resultLine(request, parentId);
+        assertThat(mapped.getPrompts(), hasSize(2));
+        assertThat(mapped.getPrompts().get(0).getPromptRef(), is("someRef"));
+        assertThat(mapped.getPrompts().get(1).getPromptRef(), is("EMSO"));
+        assertThat(mapped.getPrompts().get(1).getPromptValue(), is("Yes"));
+    }
+
+    @Test
+    void shouldNotAddAnAnswerPromptToOtherResultLinesWithChildren() {
+        final UUID parentId = randomUUID();
+        final UUID childId = randomUUID();
+        final ShareDaysResultsCommand command = buildCommand(randomUUID(), LocalDate.now(), List.of(
+                emLine(parentId, "RC", List.of(childId)),
+                emLine(childId, "baic", List.of())));
+
+        final DraftValidationRequest request = mapper.toValidationRequest(command, Hearing.hearing().build());
+
+        assertThat(resultLine(request, parentId).getPrompts(), is(nullValue()));
+    }
+
+    @Test
+    void shouldSendNoForElectronicMonitoringRequiredResultWithNullChildResultLineIds() {
+        final UUID parentId = randomUUID();
+        final ShareDaysResultsCommand command = buildCommand(randomUUID(), LocalDate.now(), List.of(
+                emLine(parentId, "ELMONDET", null)));
+
+        final DraftValidationRequest request = mapper.toValidationRequest(command, Hearing.hearing().build());
+
+        assertThat(resultLine(request, parentId).getPrompts().get(0).getPromptValue(), is("No"));
+    }
+
+    @Test
+    void shouldNotAddAnAnswerPromptToAResultLineWithoutAShortCode() {
+        final UUID lineId = randomUUID();
+        final ShareDaysResultsCommand command = buildCommand(randomUUID(), LocalDate.now(), List.of(
+                emLine(lineId, null, List.of(randomUUID()))));
+
+        final DraftValidationRequest request = mapper.toValidationRequest(command, Hearing.hearing().build());
+
+        assertThat(resultLine(request, lineId).getPrompts(), is(nullValue()));
+    }
+
+    // ── Defensive paths in the existing mapping (coverage) ─────────────────
+
+    @Test
+    void shouldMapNoResultLinesWhenTheCommandHasNone() {
+        final ShareDaysResultsCommand command = buildCommand(randomUUID(), LocalDate.now(), null);
+
+        final DraftValidationRequest request = mapper.toValidationRequest(command, Hearing.hearing().build());
+
+        assertThat(request.getResultLines(), is(empty()));
+    }
+
+    @Test
+    void shouldSkipProsecutionCaseWithoutDefendants() {
+        final Hearing hearing = Hearing.hearing()
+                .withProsecutionCases(List.of(ProsecutionCase.prosecutionCase().build()))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()), hearing);
+
+        assertThat(request.getDefendants(), is(empty()));
+        assertThat(request.getOffences(), is(empty()));
+    }
+
+    @Test
+    void shouldSkipCourtApplicationWithoutSubject() {
+        final CourtApplication courtApplication = CourtApplication.courtApplication().withId(randomUUID()).build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()),
+                Hearing.hearing().withCourtApplications(List.of(courtApplication)).build());
+
+        assertThat(request.getDefendants(), is(empty()));
+    }
+
+    @Test
+    void shouldMapApplicationSubjectWithoutDefendantCasesWithNullDefendantIdAndCaseUrn() {
+        final CourtApplication courtApplication = CourtApplication.courtApplication()
+                .withId(randomUUID())
+                .withSubject(CourtApplicationParty.courtApplicationParty()
+                        .withId(randomUUID())
+                        .withMasterDefendant(MasterDefendant.masterDefendant()
+                                .withMasterDefendantId(randomUUID())
+                                .withDefendantCase(emptyList())
+                                .withLegalEntityDefendant(legalEntityDefendant("ACME LTD"))
+                                .build())
+                        .build())
+                .withCourtApplicationCases(List.of(CourtApplicationCase.courtApplicationCase()
+                        .withOffences(List.of(Offence.offence().withId(randomUUID()).withOffenceCode("TH68001").build()))
+                        .build()))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), emptyList()),
+                Hearing.hearing().withCourtApplications(List.of(courtApplication)).build());
+
+        assertThat(request.getDefendants().get(0).getDefendantId(), is(nullValue()));
+        assertThat(request.getOffences().get(0).getCaseUrn(), is(nullValue()));
+    }
+
+    @Test
+    void shouldSendNullCategoryWhenResultLineCategoryIsUnrecognised() {
+        final SharedResultsCommandResultLineV2 resultLine = SharedResultsCommandResultLineV2
+                .sharedResultsCommandResultLine()
+                .withResultLineId(randomUUID())
+                .withShortCode("IMP")
+                .withDefendantId(randomUUID())
+                .withOffenceId(randomUUID())
+                .withCategory("Z")
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), List.of(resultLine)), Hearing.hearing().build());
+
+        assertThat(request.getResultLines().get(0).getCategory(), is(nullValue()));
+    }
+
+    @Test
+    void shouldIgnoreBlankOrNullConsecutiveToOffenceValues() {
+        final SharedResultsCommandResultLineV2 blankValue = SharedResultsCommandResultLineV2
+                .sharedResultsCommandResultLine()
+                .withResultLineId(randomUUID())
+                .withShortCode("IMP")
+                .withDefendantId(randomUUID())
+                .withOffenceId(randomUUID())
+                .withPrompts(List.of(new SharedResultsCommandPrompt(
+                        randomUUID(), "Consecutive to", null, " ", null, null, "consecutiveToOffenceNumber")))
+                .build();
+        final SharedResultsCommandResultLineV2 nullValue = SharedResultsCommandResultLineV2
+                .sharedResultsCommandResultLine()
+                .withResultLineId(randomUUID())
+                .withShortCode("IMP")
+                .withDefendantId(randomUUID())
+                .withOffenceId(randomUUID())
+                .withPrompts(List.of(new SharedResultsCommandPrompt(
+                        randomUUID(), "Consecutive to", null, null, null, null, "consecutiveToOffenceNumber")))
+                .build();
+
+        final DraftValidationRequest request = mapper.toValidationRequest(
+                buildCommand(randomUUID(), LocalDate.now(), List.of(blankValue, nullValue)), Hearing.hearing().build());
+
+        assertThat(request.getResultLines().get(0).getConsecutiveToOffence(), is(nullValue()));
+        assertThat(request.getResultLines().get(1).getConsecutiveToOffence(), is(nullValue()));
+    }
+
+    private static SharedResultsCommandResultLineV2 emLine(final UUID resultLineId, final String shortCode,
+                                                           final List<UUID> childResultLineIds) {
+        return SharedResultsCommandResultLineV2
+                .sharedResultsCommandResultLine()
+                .withResultLineId(resultLineId)
+                .withShortCode(shortCode)
+                .withDefendantId(randomUUID())
+                .withOffenceId(randomUUID())
+                .withChildResultLineIds(childResultLineIds)
+                .build();
+    }
+
+    private static ResultLineDto resultLine(final DraftValidationRequest request, final UUID resultLineId) {
+        return request.getResultLines().stream()
+                .filter(line -> resultLineId.toString().equals(line.getResultLineId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
     private ShareDaysResultsCommand buildCommand(final UUID hearingId, final LocalDate hearingDay,
                                                   final List<SharedResultsCommandResultLineV2> resultLines) {
         final ShareDaysResultsCommand command = ShareDaysResultsCommand.shareResultsCommand()

@@ -11,6 +11,8 @@ import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -57,6 +59,8 @@ import static uk.gov.moj.cpp.hearing.utils.ResultDefinitionUtil.getCategoryForRe
 import static uk.gov.moj.cpp.hearing.utils.CourtSchedulerStub.bookingIdsCheckedForStatus;
 import static uk.gov.moj.cpp.hearing.utils.CourtSchedulerStub.stubBookingStatus;
 import static uk.gov.moj.cpp.hearing.utils.CourtSchedulerStub.stubBookingStatusFails;
+import static uk.gov.moj.cpp.hearing.utils.ResultsTrackingStatusStub.capturedTrackingStatusDefendantIds;
+import static uk.gov.moj.cpp.hearing.utils.ResultsTrackingStatusStub.stubActiveElectronicMonitoring;
 import static uk.gov.moj.cpp.hearing.utils.ResultsValidatorStub.capturedValidationRequests;
 import static uk.gov.moj.cpp.hearing.utils.ResultsValidatorStub.stubResultsValidatorValidate;
 import static uk.gov.moj.cpp.hearing.utils.ResultsValidatorStub.stubResultsValidatorValidateWithErrors;
@@ -221,6 +225,65 @@ public class ShareResultsV2IT extends AbstractIT {
         assertThat(lastValidationRequest.getList("defendants"), is(not(empty())));
 
         assertHearingResultsAreShared(hearing);
+    }
+
+    /**
+     * CRA-38 / DR-EMON-017: at share time the handler looks up electronic monitoring status in the
+     * results context and sends it to the results validator as hasActiveElectronicMonitoring.
+     * Needs the ResultsValidation toggle on (the lookup is skipped when validation is off), hence
+     * disabled with the other validator ITs.
+     */
+    @Test
+    @Disabled("Temporarily disabled due to feature toggle in the pipeline")
+    public void shouldSendElectronicMonitoringStatusToResultsValidatorOnShareDaysResults() {
+
+        final LocalDate orderedDate = PAST_LOCAL_DATE.next();
+        final UUID withDrawnResultDefId = fromString("14d66587-8fbe-424f-a369-b1144f1684e3");
+        final LocalDate hearingDay = LocalDate.now();
+
+        final CommandHelpers.InitiateHearingCommandHelper hearingCommand = getHearingCommand(getUuidMapForMultipleCaseStructure());
+        final Hearing hearing = hearingCommand.getHearing();
+
+        assertHearingWithMultipleCasesCreatedAndResultAreNotShared(hearing);
+
+        stubCourtRoom(hearing);
+        stubResultsValidatorValidate();
+
+        final AllNowsReferenceDataHelper allNows = setupNowsReferenceData(orderedDate);
+        final uk.gov.moj.cpp.hearing.event.nowsdomain.referencedata.resultdefinition.Prompt
+                now1MandatoryResultDefinitionPrompt = getMandatoryNowResultDefPrompt(orderedDate, withDrawnResultDefId, allNows);
+
+        final SaveDraftResultCommand saveDraftResultCommand = saveDraftResultCommandTemplateWithApplication(hearingCommand.it(), orderedDate);
+        setPromptForSaveDraftResultCommand(now1MandatoryResultDefinitionPrompt, saveDraftResultCommand);
+
+        final List<Target> targets = new ArrayList<>();
+        targets.add(saveDraftResultCommand.getTarget());
+
+        final UUID emOffenceId = saveDraftResultCommand.getTarget().getOffenceId();
+        final UUID emDefendantId = saveDraftResultCommand.getTarget().getDefendantId();
+        stubActiveElectronicMonitoring(emDefendantId, emOffenceId);
+
+        givenAUserHasLoggedInAsACourtClerk(getLoggedInUser());
+
+        try (final Utilities.EventListener resultsSharedV3Listener = listenFor("hearing.events.results-shared-v3", "hearing.event")
+                .withFilter(isJson(allOf(
+                        withJsonPath("$.hearingId", is(hearing.getId().toString())),
+                        withJsonPath("$.hearingDay", is(hearingDay.toString())))))) {
+
+            shareDaysResultWithCourtClerk(hearing, targets, hearingDay);
+            resultsSharedV3Listener.waitFor();
+        }
+
+        assertThat(capturedTrackingStatusDefendantIds(), hasItem(containsString(emDefendantId.toString())));
+
+        final List<JsonPath> validationRequests = capturedValidationRequests();
+        assertThat(validationRequests, hasSize(greaterThan(0)));
+        final JsonPath lastValidationRequest = validationRequests.get(validationRequests.size() - 1);
+        assertThat(lastValidationRequest.getBoolean(
+                "offences.find { it.offenceId == '" + emOffenceId + "' }.hasActiveElectronicMonitoring"), is(true));
+        assertThat(lastValidationRequest.getList(
+                "offences.findAll { it.offenceId != '" + emOffenceId + "' }.hasActiveElectronicMonitoring"),
+                everyItem(is(false)));
     }
 
     @Test
