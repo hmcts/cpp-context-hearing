@@ -13,12 +13,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.test.utils.core.reflection.ReflectionUtil.setField;
+import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.DATE_MISMATCH_MESSAGE;
+import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.HAS_FIXED_DATE_MESSAGE;
+import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.MULTIPLE_SESSIONS_MESSAGE;
+import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.NOT_CHECKED_MESSAGE;
+import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.OVERSIZE_ESTIMATE_MESSAGE;
 import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.RULE_ID;
-import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.WC_DATE_TYPE;
-import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.WC_DURATION;
-import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.WC_LOOKUP_FAILED;
-import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.WC_ONE_SESSION;
-import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.WC_WEEK_MISMATCH;
 import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.convertHestToMinutes;
 import static uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator.isEmpty;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.InitiateHearingCommandTemplates.standardInitiateHearingTemplate;
@@ -225,10 +225,10 @@ class WeekCommencingBookingValidatorTest {
                 List.of(nhccsLine(offence.getId(), BOOKING_ID, List.of(prompt("weekCommencing", WC_DATE)))),
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_ONE_SESSION);
+        assertFirstAffectedOffenceMessage(errors, MULTIPLE_SESSIONS_MESSAGE);
     }
 
-    // ── R2b: WC_DATE_TYPE — fixedDate present alongside weekCommencing ────────
+    // ── R2b: HAS_FIXED_DATE_MESSAGE — fixedDate present alongside weekCommencing ─
 
     @Test
     void blocksWhenWcLineAlsoCarriesFixedDatePrompt() throws Exception {
@@ -240,10 +240,10 @@ class WeekCommencingBookingValidatorTest {
                         prompt("fixedDate", WC_DATE)))),
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_DATE_TYPE);
+        assertFirstAffectedOffenceMessage(errors, HAS_FIXED_DATE_MESSAGE);
     }
 
-    // ── R2c: WC_DATE_TYPE — HDATE present alongside weekCommencing ────────────
+    // ── R2c: HAS_FIXED_DATE_MESSAGE — HDATE present alongside weekCommencing ────
 
     @Test
     void blocksWhenWcLineAlsoCarriesHdatePrompt() throws Exception {
@@ -255,7 +255,7 @@ class WeekCommencingBookingValidatorTest {
                         prompt("HDATE", "17/11/2025")))),
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_DATE_TYPE);
+        assertFirstAffectedOffenceMessage(errors, HAS_FIXED_DATE_MESSAGE);
     }
 
     // ── R3: WC_WEEK_MISMATCH — weekCommencing date does not match slot sessionDate
@@ -268,7 +268,7 @@ class WeekCommencingBookingValidatorTest {
                 List.of(nhccsLine(offence.getId(), BOOKING_ID, List.of(prompt("weekCommencing", WC_DATE)))),
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_WEEK_MISMATCH);
+        assertFirstAffectedOffenceMessage(errors, DATE_MISMATCH_MESSAGE);
     }
 
     @Test
@@ -296,7 +296,7 @@ class WeekCommencingBookingValidatorTest {
                         prompt("HEST", "4 DAYS, 1 HOUR")))), // 1440 + 60 = 1500
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_DURATION);
+        assertFirstAffectedOffenceMessage(errors, OVERSIZE_ESTIMATE_MESSAGE);
     }
 
     @Test
@@ -322,7 +322,7 @@ class WeekCommencingBookingValidatorTest {
                         prompt("HEST", "4 DAYS, 1 MINUTE")))), // 1441
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_DURATION);
+        assertFirstAffectedOffenceMessage(errors, OVERSIZE_ESTIMATE_MESSAGE);
     }
 
     // ── fail-closed: WC_LOOKUP_FAILED ────────────────────────────────────────
@@ -335,7 +335,7 @@ class WeekCommencingBookingValidatorTest {
                 List.of(nhccsLine(offence.getId(), BOOKING_ID, List.of(prompt("weekCommencing", WC_DATE)))),
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_LOOKUP_FAILED);
+        assertFirstAffectedOffenceMessage(errors, NOT_CHECKED_MESSAGE);
     }
 
     @Test
@@ -346,7 +346,7 @@ class WeekCommencingBookingValidatorTest {
                 List.of(nhccsLine(offence.getId(), BOOKING_ID, List.of(prompt("weekCommencing", WC_DATE)))),
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_LOOKUP_FAILED);
+        assertFirstAffectedOffenceMessage(errors, NOT_CHECKED_MESSAGE);
     }
 
     @Test
@@ -357,7 +357,7 @@ class WeekCommencingBookingValidatorTest {
                 List.of(nhccsLine(offence.getId(), BOOKING_ID, List.of(prompt("weekCommencing", WC_DATE)))),
                 hearing, Map.of());
 
-        assertFirstAffectedOffenceMessage(errors, WC_LOOKUP_FAILED);
+        assertFirstAffectedOffenceMessage(errors, NOT_CHECKED_MESSAGE);
     }
 
     // ── offence title populated from hearing ─────────────────────────────────

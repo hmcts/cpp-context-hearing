@@ -75,6 +75,12 @@ public class ShareDaysResultsWeekCommencingBookingIT extends AbstractIT {
     // The following Monday — used to trigger a WC_WEEK_MISMATCH when the slot lands here.
     private static final String WC_DATE_OTHER_WEEK = "2025-11-24";
 
+    // Mirror of WeekCommencingBookingValidator message constants (validator module not on IT classpath).
+    private static final String NOT_CHECKED_MESSAGE = "The week commencing session could not be checked. Try sharing again.";
+    private static final String MULTIPLE_SESSIONS_MESSAGE = "A week commencing booking must hold exactly one session. Select a different session.";
+    private static final String DATE_MISMATCH_MESSAGE = "The week commencing date does not match the booked session. Select the session for the week shown.";
+    private static final String OVERSIZE_ESTIMATE_MESSAGE = "The hearing estimate exceeds 4 days (1440 minutes), the maximum for a week commencing session.";
+
     @Test
     void blocksWhenCourtSchedulerFailsToReturnSlots() {
         final String bookingId = randomUUID().toString();
@@ -82,7 +88,7 @@ public class ShareDaysResultsWeekCommencingBookingIT extends AbstractIT {
         stubGetUnconfirmedBookingFails(bookingId);
 
         final NhccsShare share = givenAnNhccsShareCommand(bookingId, WC_DATE, null);
-        assertShareBlockedByWcCheck(share, "WC_LOOKUP_FAILED");
+        assertShareBlockedByWcCheck(share, NOT_CHECKED_MESSAGE);
     }
 
     @Test
@@ -92,7 +98,7 @@ public class ShareDaysResultsWeekCommencingBookingIT extends AbstractIT {
         stubGetUnconfirmedBookingEmpty(bookingId);
 
         final NhccsShare share = givenAnNhccsShareCommand(bookingId, WC_DATE, null);
-        assertShareBlockedByWcCheck(share, "WC_LOOKUP_FAILED");
+        assertShareBlockedByWcCheck(share, NOT_CHECKED_MESSAGE);
     }
 
     @Test
@@ -102,7 +108,7 @@ public class ShareDaysResultsWeekCommencingBookingIT extends AbstractIT {
         stubGetUnconfirmedBookingWithMultipleSlots(bookingId, WC_DATE);
 
         final NhccsShare share = givenAnNhccsShareCommand(bookingId, WC_DATE, null);
-        assertShareBlockedByWcCheck(share, "WC_ONE_SESSION");
+        assertShareBlockedByWcCheck(share, MULTIPLE_SESSIONS_MESSAGE);
     }
 
     @Test
@@ -113,7 +119,7 @@ public class ShareDaysResultsWeekCommencingBookingIT extends AbstractIT {
         stubGetUnconfirmedBooking(bookingId, WC_DATE_OTHER_WEEK);
 
         final NhccsShare share = givenAnNhccsShareCommand(bookingId, WC_DATE, null);
-        assertShareBlockedByWcCheck(share, "WC_WEEK_MISMATCH");
+        assertShareBlockedByWcCheck(share, DATE_MISMATCH_MESSAGE);
     }
 
     @Test
@@ -124,7 +130,7 @@ public class ShareDaysResultsWeekCommencingBookingIT extends AbstractIT {
 
         // 5 court days × 360 min/day = 1800 min; limit is 1440 (4 days).
         final NhccsShare share = givenAnNhccsShareCommand(bookingId, WC_DATE, "5 DAYS");
-        assertShareBlockedByWcCheck(share, "WC_DURATION");
+        assertShareBlockedByWcCheck(share, OVERSIZE_ESTIMATE_MESSAGE);
     }
 
     /**

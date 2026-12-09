@@ -61,7 +61,8 @@ public class WeekCommencingBookingValidator {
     public static final String MISSING_WC_DATE_MESSAGE = "A week commencing booking is present but no week commencing date was recorded. Select the week again.";
     public static final String OVERSIZE_ESTIMATE_MESSAGE = "The hearing estimate exceeds 4 days (1440 minutes), the maximum for a week commencing session.";
 
-    // Error codes sent to the UI; the UI maps these to displayed messages.
+    // Rule identifier for the ValidationIssue; the UI uses this to route the issue, not as a displayed string.
+    // The error codes below are kept for log correlation only — AffectedOffence.message carries the human-readable string.
     public static final String WC_LOOKUP_FAILED   = "WC_LOOKUP_FAILED";
     public static final String WC_ONE_SESSION     = "WC_ONE_SESSION";
     public static final String WC_DATE_TYPE       = "WC_DATE_TYPE";
@@ -155,7 +156,7 @@ public class WeekCommencingBookingValidator {
             final BookingSlotInfo slotInfo = bookingInfos.get(bookingId);
             if (slotInfo == null || slotInfo.slotCount() == 0) {
                 LOGGER.warn("WC booking {} resolved to no slots in GET /unconfirmedBooking — blocking (fail-closed)", bookingId);
-                errors.put(bookingId, WC_LOOKUP_FAILED);
+                errors.put(bookingId, NOT_CHECKED_MESSAGE);
                 continue;
             }
 
@@ -230,8 +231,8 @@ public class WeekCommencingBookingValidator {
 
             final HttpResponse response = httpClient.execute(get);
             if (response.getStatusLine().getStatusCode() != Response.Status.OK.getStatusCode()) {
-                LOGGER.error("GET /unconfirmedBooking returned {} — blocking share",
-                        response.getStatusLine().getStatusCode());
+                LOGGER.error("GET /unconfirmedBooking returned {} — blocking share ({})",
+                        response.getStatusLine().getStatusCode(), WC_LOOKUP_FAILED);
                 EntityUtils.consumeQuietly(response.getEntity());
                 return null;
             }
@@ -255,7 +256,7 @@ public class WeekCommencingBookingValidator {
                     sessionDates.get(id))));
             return result;
         } catch (final Exception ex) {
-            LOGGER.error("GET /unconfirmedBooking failed — blocking share", ex);
+            LOGGER.error("GET /unconfirmedBooking failed — blocking share ({})", WC_LOOKUP_FAILED, ex);
             return null;
         }
     }
@@ -269,31 +270,31 @@ public class WeekCommencingBookingValidator {
             final String bookingId) {
 
         if (slotCount != 1) {
-            LOGGER.warn("WC booking {} has {} slots — expected exactly 1", bookingId, slotCount);
-            return WC_ONE_SESSION;
+            LOGGER.warn("WC booking {} has {} slots — expected exactly 1 ({})", bookingId, slotCount, WC_ONE_SESSION);
+            return MULTIPLE_SESSIONS_MESSAGE;
         }
         for (final SharedResultsCommandResultLineV2 line : lines) {
             final String wcDate = promptValue(line, WEEK_COMMENCING);
             if (wcDate == null) {
-                LOGGER.warn("WC booking {} has NHCCS line without weekCommencing prompt", bookingId);
-                return WC_DATE_TYPE;
+                LOGGER.warn("WC booking {} has NHCCS line without weekCommencing prompt ({})", bookingId, WC_DATE_TYPE);
+                return MISSING_WC_DATE_MESSAGE;
             }
             if (promptValue(line, FIXED_DATE) != null || promptValue(line, HDATE) != null) {
-                LOGGER.warn("WC booking {} has NHCCS line with fixedDate/HDATE prompt", bookingId);
-                return WC_DATE_TYPE;
+                LOGGER.warn("WC booking {} has NHCCS line with fixedDate/HDATE prompt ({})", bookingId, WC_DATE_TYPE);
+                return HAS_FIXED_DATE_MESSAGE;
             }
             if (sessionDate != null && !datesMatch(wcDate, sessionDate)) {
-                LOGGER.warn("WC booking {}: weekCommencing={} does not match sessionDate={}",
-                        bookingId, wcDate, sessionDate);
-                return WC_WEEK_MISMATCH;
+                LOGGER.warn("WC booking {}: weekCommencing={} does not match sessionDate={} ({})",
+                        bookingId, wcDate, sessionDate, WC_WEEK_MISMATCH);
+                return DATE_MISMATCH_MESSAGE;
             }
             final String hestValue = promptValue(line, HEST);
             if (hestValue != null) {
                 final int minutes = convertHestToMinutes(hestValue);
                 if (minutes > MAX_WC_ESTIMATE_MINUTES) {
-                    LOGGER.warn("WC booking {}: HEST={} minutes ({}) exceeds {} limit",
-                            bookingId, minutes, hestValue, MAX_WC_ESTIMATE_MINUTES);
-                    return WC_DURATION;
+                    LOGGER.warn("WC booking {}: HEST={} minutes ({}) exceeds {} limit ({})",
+                            bookingId, minutes, hestValue, MAX_WC_ESTIMATE_MINUTES, WC_DURATION);
+                    return OVERSIZE_ESTIMATE_MESSAGE;
                 }
             }
         }
@@ -343,7 +344,7 @@ public class WeekCommencingBookingValidator {
             final Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking,
             final Map<String, String> offenceTitles) {
         final Map<String, String> errors = new LinkedHashMap<>();
-        linesByBooking.keySet().forEach(id -> errors.put(id, WC_LOOKUP_FAILED));
+        linesByBooking.keySet().forEach(id -> errors.put(id, NOT_CHECKED_MESSAGE));
         return toValidationErrors(linesByBooking, errors, offenceTitles);
     }
 
