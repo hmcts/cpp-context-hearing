@@ -99,7 +99,7 @@
         <stringProp name="initQuery"></stringProp>
         <boolProp name="keepAlive">true</boolProp>
         <stringProp name="password">${dbPassword}</stringProp>
-        <stringProp name="poolMax">0</stringProp>
+        <stringProp name="poolMax">50</stringProp>
         <boolProp name="preinit">false</boolProp>
         <stringProp name="timeout">10000</stringProp>
         <stringProp name="transactionIsolation">DEFAULT</stringProp>
@@ -118,7 +118,7 @@
         <stringProp name="initQuery"></stringProp>
         <boolProp name="keepAlive">true</boolProp>
         <stringProp name="password">${dbPassword}</stringProp>
-        <stringProp name="poolMax">0</stringProp>
+        <stringProp name="poolMax">50</stringProp>
         <boolProp name="preinit">false</boolProp>
         <stringProp name="timeout">10000</stringProp>
         <stringProp name="transactionIsolation">DEFAULT</stringProp>
