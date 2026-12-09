@@ -20,9 +20,9 @@ import java.util.Set;
  * Extracted from {@link SessionAvailabilityValidator} and {@link WeekCommencingBookingValidator}
  * to prevent the two from drifting apart.
  */
-public class ValidationErrorsAssembler {
+public class BookingValidationHelper {
 
-    private ValidationErrorsAssembler() {}
+    private BookingValidationHelper() {}
 
     public static ValidationErrors toValidationErrors(
             final Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking,

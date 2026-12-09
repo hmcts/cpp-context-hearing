@@ -166,7 +166,7 @@ public class SessionAvailabilityValidator {
 
     /** Whether the check found nothing to report. */
     public static boolean isEmpty(final ValidationErrors errors) {
-        return ValidationErrorsAssembler.isEmpty(errors);
+        return BookingValidationHelper.isEmpty(errors);
     }
 
     /**
@@ -211,8 +211,8 @@ public class SessionAvailabilityValidator {
             LOGGER.info("Share blocked: sessions not available for bookings {}", blocked.keySet());
         }
         return new SessionAvailabilityResult(
-                ValidationErrorsAssembler.toValidationErrors(linesByBooking, blocked,
-                        ValidationErrorsAssembler.offenceTitles(hearing), RULE_ID),
+                BookingValidationHelper.toValidationErrors(linesByBooking, blocked,
+                        BookingValidationHelper.offenceTitles(hearing), RULE_ID),
                 Collections.unmodifiableMap(bookingStatuses));
     }
 }

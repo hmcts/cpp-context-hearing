@@ -23,7 +23,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-class ValidationErrorsAssemblerTest {
+class BookingValidationHelperTest {
 
     private static final String RULE = "TEST_RULE";
 
@@ -39,7 +39,7 @@ class ValidationErrorsAssemblerTest {
         final Map<String, String> blocked = Map.of(bookingId, "Some message");
         final Map<String, String> titles = Map.of(offenceId.toString(), "Theft");
 
-        final ValidationErrors result = ValidationErrorsAssembler.toValidationErrors(byBooking, blocked, titles, RULE);
+        final ValidationErrors result = BookingValidationHelper.toValidationErrors(byBooking, blocked, titles, RULE);
 
         assertThat(result.getValidationIssues(), hasSize(1));
         final ValidationIssue issue = result.getValidationIssues().get(0);
@@ -63,7 +63,7 @@ class ValidationErrorsAssemblerTest {
         final Map<String, List<SharedResultsCommandResultLineV2>> byBooking = Map.of(bookingId, List.of(line));
         final Map<String, String> blocked = Map.of(bookingId, "Defendant message");
 
-        final ValidationErrors result = ValidationErrorsAssembler.toValidationErrors(byBooking, blocked, Map.of(), RULE);
+        final ValidationErrors result = BookingValidationHelper.toValidationErrors(byBooking, blocked, Map.of(), RULE);
 
         assertThat(result.getValidationIssues(), hasSize(1));
         final ValidationIssue issue = result.getValidationIssues().get(0);
@@ -83,7 +83,7 @@ class ValidationErrorsAssemblerTest {
         final Map<String, List<SharedResultsCommandResultLineV2>> byBooking = Map.of(bookingId, List.of(line));
         final Map<String, String> blocked = Map.of(bookingId, "Error msg");
 
-        final ValidationErrors result = ValidationErrorsAssembler.toValidationErrors(byBooking, blocked, Map.of(), RULE);
+        final ValidationErrors result = BookingValidationHelper.toValidationErrors(byBooking, blocked, Map.of(), RULE);
 
         assertThat(result.getValidationIssues(), empty());
         assertThat(result.getErrorMessages(), contains("Error msg"));
@@ -104,7 +104,7 @@ class ValidationErrorsAssemblerTest {
         blocked.put(booking1, "Msg1");
         blocked.put(booking2, "Msg2");
 
-        final ValidationErrors result = ValidationErrorsAssembler.toValidationErrors(byBooking, blocked, Map.of(), RULE);
+        final ValidationErrors result = BookingValidationHelper.toValidationErrors(byBooking, blocked, Map.of(), RULE);
 
         // Same offence id: putIfAbsent keeps the first message
         assertThat(result.getValidationIssues().get(0).getAffectedOffences(), hasSize(1));
@@ -117,7 +117,7 @@ class ValidationErrorsAssemblerTest {
         final Map<String, List<SharedResultsCommandResultLineV2>> byBooking =
                 Map.of(bookingId, List.of(lineWithOffence(randomUUID(), null)));
 
-        final ValidationErrors result = ValidationErrorsAssembler.toValidationErrors(byBooking, Map.of(), Map.of(), RULE);
+        final ValidationErrors result = BookingValidationHelper.toValidationErrors(byBooking, Map.of(), Map.of(), RULE);
 
         assertThat(result.getValidationIssues(), empty());
         assertThat(result.getErrorMessages(), empty());
@@ -129,7 +129,7 @@ class ValidationErrorsAssemblerTest {
         final String bookingId = randomUUID().toString();
         final SharedResultsCommandResultLineV2 line = lineWithOffence(offenceId, null);
 
-        final ValidationErrors result = ValidationErrorsAssembler.toValidationErrors(
+        final ValidationErrors result = BookingValidationHelper.toValidationErrors(
                 Map.of(bookingId, List.of(line)), Map.of(bookingId, "Msg"), Map.of(), RULE);
 
         assertThat(result.getValidationIssues().get(0).getAffectedResultCodes(), empty());
@@ -140,7 +140,7 @@ class ValidationErrorsAssemblerTest {
     @Test
     void issue_setsAllFieldsCorrectly() {
         final Set<String> codes = new LinkedHashSet<>(List.of("C1", "C2"));
-        final ValidationIssue issue = ValidationErrorsAssembler.issue(
+        final ValidationIssue issue = BookingValidationHelper.issue(
                 ValidationIssue.ValidationLevelEnum.OFFENCE, codes, "MY_RULE");
 
         assertThat(issue.getRuleId(), is("MY_RULE"));
@@ -156,14 +156,14 @@ class ValidationErrorsAssemblerTest {
     @Test
     void addIfPresent_addsNonNullCode() {
         final Set<String> codes = new LinkedHashSet<>();
-        ValidationErrorsAssembler.addIfPresent(codes, "ABC");
+        BookingValidationHelper.addIfPresent(codes, "ABC");
         assertThat(codes, contains("ABC"));
     }
 
     @Test
     void addIfPresent_ignoresNull() {
         final Set<String> codes = new LinkedHashSet<>();
-        ValidationErrorsAssembler.addIfPresent(codes, null);
+        BookingValidationHelper.addIfPresent(codes, null);
         assertThat(codes, empty());
     }
 
@@ -171,14 +171,14 @@ class ValidationErrorsAssemblerTest {
 
     @Test
     void offenceTitles_returnsEmptyMapForNullHearing() {
-        assertThat(ValidationErrorsAssembler.offenceTitles(null).isEmpty(), is(true));
+        assertThat(BookingValidationHelper.offenceTitles(null).isEmpty(), is(true));
     }
 
     @Test
     void offenceTitles_returnsEmptyMapWhenHearingHasNoProsecutionCases() {
         final Hearing hearing = standardInitiateHearingTemplate().getHearing();
         hearing.getProsecutionCases().clear();
-        assertThat(ValidationErrorsAssembler.offenceTitles(hearing).isEmpty(), is(true));
+        assertThat(BookingValidationHelper.offenceTitles(hearing).isEmpty(), is(true));
     }
 
     @Test
@@ -187,7 +187,7 @@ class ValidationErrorsAssemblerTest {
         final Offence offence = hearing.getProsecutionCases().get(0).getDefendants().get(0).getOffences().get(0);
         offence.setOffenceTitle("Theft");
 
-        final Map<String, String> titles = ValidationErrorsAssembler.offenceTitles(hearing);
+        final Map<String, String> titles = BookingValidationHelper.offenceTitles(hearing);
 
         assertThat(titles.get(offence.getId().toString()), is("Theft"));
     }
@@ -197,7 +197,7 @@ class ValidationErrorsAssemblerTest {
         final Hearing hearing = standardInitiateHearingTemplate().getHearing();
         hearing.getProsecutionCases().get(0).getDefendants().get(0).getOffences().get(0).setOffenceTitle(null);
 
-        final Map<String, String> titles = ValidationErrorsAssembler.offenceTitles(hearing);
+        final Map<String, String> titles = BookingValidationHelper.offenceTitles(hearing);
 
         assertThat(titles.isEmpty(), is(true));
     }
@@ -209,7 +209,7 @@ class ValidationErrorsAssemblerTest {
         final ValidationErrors errors = new ValidationErrors()
                 .validationIssues(List.of())
                 .errorMessages(List.of());
-        assertThat(ValidationErrorsAssembler.isEmpty(errors), is(true));
+        assertThat(BookingValidationHelper.isEmpty(errors), is(true));
     }
 
     @Test
@@ -217,7 +217,7 @@ class ValidationErrorsAssemblerTest {
         final ValidationErrors errors = new ValidationErrors()
                 .validationIssues(null)
                 .errorMessages(List.of());
-        assertThat(ValidationErrorsAssembler.isEmpty(errors), is(true));
+        assertThat(BookingValidationHelper.isEmpty(errors), is(true));
     }
 
     @Test
@@ -225,7 +225,7 @@ class ValidationErrorsAssemblerTest {
         final ValidationErrors errors = new ValidationErrors()
                 .validationIssues(List.of(new ValidationIssue().ruleId("R")))
                 .errorMessages(List.of());
-        assertThat(ValidationErrorsAssembler.isEmpty(errors), is(false));
+        assertThat(BookingValidationHelper.isEmpty(errors), is(false));
     }
 
     @Test
@@ -233,7 +233,7 @@ class ValidationErrorsAssemblerTest {
         final ValidationErrors errors = new ValidationErrors()
                 .validationIssues(List.of())
                 .errorMessages(List.of("some error"));
-        assertThat(ValidationErrorsAssembler.isEmpty(errors), is(false));
+        assertThat(BookingValidationHelper.isEmpty(errors), is(false));
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

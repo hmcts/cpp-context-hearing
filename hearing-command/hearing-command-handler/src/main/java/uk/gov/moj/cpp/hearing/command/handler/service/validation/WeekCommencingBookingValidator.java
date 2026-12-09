@@ -138,7 +138,7 @@ public class WeekCommencingBookingValidator {
             return new ValidationErrors();
         }
 
-        final Map<String, String> offenceTitles = ValidationErrorsAssembler.offenceTitles(hearing);
+        final Map<String, String> offenceTitles = BookingValidationHelper.offenceTitles(hearing);
 
         final Map<String, BookingSlotInfo> bookingInfos = resolveBookings(toCheck.keySet());
         if (bookingInfos == null) {
@@ -174,7 +174,7 @@ public class WeekCommencingBookingValidator {
         if (!errors.isEmpty()) {
             LOGGER.info("WeekCommencingBookingValidator: share blocked for bookings {}", errors.keySet());
         }
-        return ValidationErrorsAssembler.toValidationErrors(toCheck, errors, offenceTitles, RULE_ID);
+        return BookingValidationHelper.toValidationErrors(toCheck, errors, offenceTitles, RULE_ID);
     }
 
     // ── filter ──────────────────────────────────────────────────────────────
@@ -343,7 +343,7 @@ public class WeekCommencingBookingValidator {
             final Map<String, String> offenceTitles) {
         final Map<String, String> errors = new LinkedHashMap<>();
         linesByBooking.keySet().forEach(id -> errors.put(id, NOT_CHECKED_MESSAGE));
-        return ValidationErrorsAssembler.toValidationErrors(linesByBooking, errors, offenceTitles, RULE_ID);
+        return BookingValidationHelper.toValidationErrors(linesByBooking, errors, offenceTitles, RULE_ID);
     }
 
     private String systemUserId() {
@@ -353,6 +353,6 @@ public class WeekCommencingBookingValidator {
     }
 
     public static boolean isEmpty(final ValidationErrors errors) {
-        return ValidationErrorsAssembler.isEmpty(errors);
+        return BookingValidationHelper.isEmpty(errors);
     }
 }
