@@ -172,6 +172,35 @@
                             </execution>
                         </executions>
                     </plugin>
+                    <!-- Java 25: the JDK's default XML limits reject the .jtl results when it holds a lot of
+                         quote-heavy response data (JAXP00010003 ... "jdk.xml.maxGeneralEntitySizeLimit"). Lift them in
+                         the Maven JVM, where the analysis plugin parses the .jtl. 0 means no limit. -->
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>properties-maven-plugin</artifactId>
+                        <version>1.2.1</version>
+                        <executions>
+                            <execution>
+                                <id>lift-jdk-xml-limits</id>
+                                <phase>initialize</phase>
+                                <goals>
+                                    <goal>set-system-properties</goal>
+                                </goals>
+                                <configuration>
+                                    <properties>
+                                        <property>
+                                            <name>jdk.xml.maxGeneralEntitySizeLimit</name>
+                                            <value>0</value>
+                                        </property>
+                                        <property>
+                                            <name>jdk.xml.totalEntitySizeLimit</name>
+                                            <value>0</value>
+                                        </property>
+                                    </properties>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>com.lazerycode.jmeter</groupId>
                         <artifactId>jmeter-analysis-maven-plugin</artifactId>
