@@ -10,6 +10,7 @@ import static org.hamcrest.core.IsNull.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
@@ -777,6 +778,55 @@ public class ShareResultsCommandHandlerTest {
         assertThat(event.getErrors().getValidationIssues().stream().map(ValidationIssue::getRuleId).toList(),
                 is(List.of(SessionAvailabilityValidator.RULE_ID)));
         assertThat(event.getErrors().getErrorMessages(), is(List.of()));
+    }
+
+    @Test
+    public void shouldMergeWeekCommencingErrorsIntoValidationFailedEvent() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse()
+                .isValid(true)
+                .rulesEvaluated(List.of())
+                .errors(new ValidationErrors().errorMessages(List.of()).validationIssues(List.of())));
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(new ValidationErrors(), Map.of()));
+        final ValidationErrors wcErrors = new ValidationErrors()
+                .errorMessages(List.of())
+                .validationIssues(List.of(new ValidationIssue()
+                        .ruleId(WeekCommencingBookingValidator.RULE_ID)
+                        .severity(ValidationIssue.SeverityEnum.ERROR)
+                        .validationLevel(ValidationIssue.ValidationLevelEnum.OFFENCE)
+                        .affectedResultCodes(List.of())
+                        .affectedOffences(List.of(new AffectedOffence()
+                                .offenceId("off-wc")
+                                .message(WeekCommencingBookingValidator.DATE_MISMATCH_MESSAGE)))));
+        when(weekCommencingBookingValidator.validate(any(), any(), any())).thenReturn(wcErrors);
+        when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
+
+        final ResultsValidationFailed event = validationFailedEventFrom(verifyAppendAndGetArgumentFrom(hearingEventStream));
+        assertThat(event.isValid(), is(false));
+        assertThat(event.getRulesEvaluated(), hasItem(WeekCommencingBookingValidator.RULE_ID));
+        final ValidationIssue wcIssue = event.getErrors().getValidationIssues().stream()
+                .filter(i -> WeekCommencingBookingValidator.RULE_ID.equals(i.getRuleId()))
+                .findFirst().orElseThrow();
+        assertThat(wcIssue.getAffectedOffences().get(0).getOffenceId(), is("off-wc"));
+        assertThat(wcIssue.getAffectedOffences().get(0).getMessage(), is(WeekCommencingBookingValidator.DATE_MISMATCH_MESSAGE));
+    }
+
+    @Test
+    public void shouldNotCallWeekCommencingValidatorWhenSessionAvailabilityFails() throws Exception {
+        final ShareDaysResultsCommand command = shareDaysCommand();
+        givenTheHearing();
+        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(sessionAvailabilityValidator.validateWithStatuses(any(), any()))
+        .thenReturn(new SessionAvailabilityValidator.SessionAvailabilityResult(sessionNotHeld("off-1"), Map.of()));
+        when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(true);
+
+        shareResultsCommandHandler.shareResultForDay(shareDaysEnvelope(command));
+
+        verify(weekCommencingBookingValidator, never()).validate(any(), any(), any());
     }
 
     private ShareDaysResultsCommand shareDaysCommand() {

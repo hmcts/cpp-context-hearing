@@ -7,10 +7,7 @@ import uk.gov.justice.services.common.configuration.Value;
 import uk.gov.justice.services.core.dispatcher.SystemUserProvider;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandPrompt;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
-import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.AffectedDefendant;
-import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.AffectedOffence;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
-import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
 
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -18,8 +15,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -93,7 +90,7 @@ public class WeekCommencingBookingValidator {
 
     // Accepts yyyy-MM-dd (UI draft) and dd/MM/yyyy (legacy outgoing format)
     private static final DateTimeFormatter WC_DATE_PARSER =
-            DateTimeFormatter.ofPattern("[yyyy-MM-dd][dd/MM/yyyy][dd MMM yyyy]");
+            DateTimeFormatter.ofPattern("[yyyy-MM-dd][dd/MM/yyyy][dd MMM yyyy]", Locale.UK);
 
     @Inject
     @Value(key = "courtscheduler.base.url",
@@ -141,7 +138,7 @@ public class WeekCommencingBookingValidator {
             return new ValidationErrors();
         }
 
-        final Map<String, String> offenceTitles = offenceTitles(hearing);
+        final Map<String, String> offenceTitles = ValidationErrorsAssembler.offenceTitles(hearing);
 
         final Map<String, BookingSlotInfo> bookingInfos = resolveBookings(toCheck.keySet());
         if (bookingInfos == null) {
@@ -177,7 +174,7 @@ public class WeekCommencingBookingValidator {
         if (!errors.isEmpty()) {
             LOGGER.info("WeekCommencingBookingValidator: share blocked for bookings {}", errors.keySet());
         }
-        return toValidationErrors(toCheck, errors, offenceTitles);
+        return ValidationErrorsAssembler.toValidationErrors(toCheck, errors, offenceTitles, RULE_ID);
     }
 
     // ── filter ──────────────────────────────────────────────────────────────
@@ -345,67 +342,7 @@ public class WeekCommencingBookingValidator {
             final Map<String, String> offenceTitles) {
         final Map<String, String> errors = new LinkedHashMap<>();
         linesByBooking.keySet().forEach(id -> errors.put(id, NOT_CHECKED_MESSAGE));
-        return toValidationErrors(linesByBooking, errors, offenceTitles);
-    }
-
-    private static ValidationErrors toValidationErrors(
-            final Map<String, List<SharedResultsCommandResultLineV2>> linesByBooking,
-            final Map<String, String> blocked,
-            final Map<String, String> offenceTitles) {
-        final Map<String, AffectedOffence> offences = new LinkedHashMap<>();
-        final Map<String, AffectedDefendant> defendants = new LinkedHashMap<>();
-        final Set<String> offenceCodes = new LinkedHashSet<>();
-        final Set<String> defendantCodes = new LinkedHashSet<>();
-        final Set<String> errorMessages = new LinkedHashSet<>();
-
-        blocked.forEach((bookingId, message) ->
-                linesByBooking.get(bookingId).forEach(line -> {
-                    if (line.getOffenceId() != null) {
-                        final String offenceId = line.getOffenceId().toString();
-                        offences.putIfAbsent(offenceId, new AffectedOffence()
-                                .offenceId(offenceId)
-                                .offenceTitle(offenceTitles.get(offenceId))
-                                .message(message));
-                        addIfPresent(offenceCodes, line.getShortCode());
-                    } else if (line.getDefendantId() != null) {
-                        final String defendantId = line.getDefendantId().toString();
-                        defendants.putIfAbsent(defendantId, new AffectedDefendant()
-                                .defendantId(defendantId).message(message));
-                        addIfPresent(defendantCodes, line.getShortCode());
-                    } else {
-                        errorMessages.add(message);
-                    }
-                }));
-
-        final List<ValidationIssue> issues = new ArrayList<>();
-        if (!offences.isEmpty()) {
-            issues.add(issue(ValidationIssue.ValidationLevelEnum.OFFENCE, offenceCodes)
-                    .affectedOffences(new ArrayList<>(offences.values())));
-        }
-        if (!defendants.isEmpty()) {
-            issues.add(issue(ValidationIssue.ValidationLevelEnum.DEFENDANT, defendantCodes)
-                    .affectedDefendants(new ArrayList<>(defendants.values())));
-        }
-        return new ValidationErrors()
-                .validationIssues(issues)
-                .errorMessages(new ArrayList<>(errorMessages));
-    }
-
-    private static ValidationIssue issue(final ValidationIssue.ValidationLevelEnum level,
-                                          final Set<String> resultCodes) {
-        return new ValidationIssue()
-                .ruleId(RULE_ID)
-                .severity(ValidationIssue.SeverityEnum.ERROR)
-                .validationLevel(level)
-                .affectedResultCodes(new ArrayList<>(resultCodes))
-                .affectedOffences(new ArrayList<>())
-                .affectedDefendants(new ArrayList<>());
-    }
-
-    private static void addIfPresent(final Set<String> codes, final String code) {
-        if (code != null) {
-            codes.add(code);
-        }
+        return ValidationErrorsAssembler.toValidationErrors(linesByBooking, errors, offenceTitles, RULE_ID);
     }
 
     private String systemUserId() {
@@ -414,23 +351,7 @@ public class WeekCommencingBookingValidator {
                 .toString();
     }
 
-    private static Map<String, String> offenceTitles(final Hearing hearing) {
-        final Map<String, String> titles = new HashMap<>();
-        if (hearing == null || hearing.getProsecutionCases() == null) {
-            return titles;
-        }
-        hearing.getProsecutionCases().stream()
-                .filter(prosecutionCase -> prosecutionCase.getDefendants() != null)
-                .flatMap(prosecutionCase -> prosecutionCase.getDefendants().stream())
-                .filter(defendant -> defendant.getOffences() != null)
-                .flatMap(defendant -> defendant.getOffences().stream())
-                .filter(offence -> offence.getId() != null && offence.getOffenceTitle() != null)
-                .forEach(offence -> titles.put(offence.getId().toString(), offence.getOffenceTitle()));
-        return titles;
-    }
-
     public static boolean isEmpty(final ValidationErrors errors) {
-        return (errors.getValidationIssues() == null || errors.getValidationIssues().isEmpty())
-                && (errors.getErrorMessages() == null || errors.getErrorMessages().isEmpty());
+        return ValidationErrorsAssembler.isEmpty(errors);
     }
 }

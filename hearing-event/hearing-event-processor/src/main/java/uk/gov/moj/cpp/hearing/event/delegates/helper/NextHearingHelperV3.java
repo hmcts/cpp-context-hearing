@@ -231,7 +231,7 @@ public class NextHearingHelperV3 {
             builder.withApplicationTypeCode(resultDefinition.getTriggeredApplicationCode());
         } else {
             if (promptsMap.containsKey(weekCommencing)) {
-                LOGGER.warn("Week-commencing next hearing: skipping populateListedStartDateTime to avoid treating hearing as fixed-date");
+                LOGGER.info("Week-commencing next hearing: skipping populateListedStartDateTime to avoid treating hearing as fixed-date");
             } else {
                 populateListedStartDateTime(builder, promptsMap, courtCentreOrgOptional);
             }
