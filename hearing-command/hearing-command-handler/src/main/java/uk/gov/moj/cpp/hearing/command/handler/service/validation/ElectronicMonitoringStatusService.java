@@ -55,6 +55,9 @@ public class ElectronicMonitoringStatusService {
 
     static final String RESULTS_GET_DEFENDANTS_TRACKING_STATUS = "results.get-defendants-tracking-status";
 
+    private static final String DEFENDANTS = "defendants";
+    private static final String TRACKING_STATUS = "trackingStatus";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(ElectronicMonitoringStatusService.class);
     private static final ZoneId UK_ZONE = ZoneId.of("Europe/London");
     /** ISO date-time with an optional offset; a timestamp without one is read as UTC. */
@@ -107,12 +110,12 @@ public class ElectronicMonitoringStatusService {
 
     private static Set<String> activeElectronicMonitoringOffenceIds(final JsonObject response, final LocalDate hearingDay) {
         final Set<String> offenceIds = new HashSet<>();
-        if (!response.containsKey("defendants") || response.isNull("defendants")) {
+        if (!response.containsKey(DEFENDANTS) || response.isNull(DEFENDANTS)) {
             return offenceIds;
         }
-        response.getJsonArray("defendants").getValuesAs(JsonObject.class).stream()
-                .filter(defendant -> defendant.containsKey("trackingStatus") && !defendant.isNull("trackingStatus"))
-                .flatMap(defendant -> defendant.getJsonArray("trackingStatus").getValuesAs(JsonObject.class).stream())
+        response.getJsonArray(DEFENDANTS).getValuesAs(JsonObject.class).stream()
+                .filter(defendant -> defendant.containsKey(TRACKING_STATUS) && !defendant.isNull(TRACKING_STATUS))
+                .flatMap(defendant -> defendant.getJsonArray(TRACKING_STATUS).getValuesAs(JsonObject.class).stream())
                 .filter(status -> isActive(status, hearingDay))
                 .map(status -> status.getString("offenceId", null))
                 .filter(Objects::nonNull)
