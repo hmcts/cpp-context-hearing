@@ -62,17 +62,7 @@ public class ResultsValidationClient implements ResultsValidator {
 
     @Override
     public DraftValidationResponse validate(final DraftValidationRequest request, final String userId) {
-        try {
-            if (!featureControlGuard.isFeatureEnabled("ResultsValidation")) {
-                LOGGER.debug("ResultsValidation feature toggle is OFF, skipping validation");
-                return passThrough();
-            }
-        } catch (final Exception ex) {
-            LOGGER.warn("ResultsValidation feature toggle lookup failed, proceeding with validation (fail-open)", ex);
-        }
-
-        if (!"true".equalsIgnoreCase(enabled)) {
-            LOGGER.debug("Results validation is disabled, proceeding with share");
+        if (!isValidationEnabled()) {
             return passThrough();
         }
 
@@ -105,6 +95,24 @@ public class ResultsValidationClient implements ResultsValidator {
             LOGGER.error("Results validation service call failed, proceeding with share (fail-open)", ex);
             return passThrough();
         }
+    }
+
+    @Override
+    public boolean isValidationEnabled() {
+        try {
+            if (!featureControlGuard.isFeatureEnabled("ResultsValidation")) {
+                LOGGER.debug("ResultsValidation feature toggle is OFF, skipping validation");
+                return false;
+            }
+        } catch (final Exception ex) {
+            LOGGER.warn("ResultsValidation feature toggle lookup failed, proceeding with validation (fail-open)", ex);
+        }
+
+        if (!"true".equalsIgnoreCase(enabled)) {
+            LOGGER.debug("Results validation is disabled, proceeding with share");
+            return false;
+        }
+        return true;
     }
 
     @Override

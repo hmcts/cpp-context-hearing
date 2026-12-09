@@ -157,6 +157,32 @@ class ResultsValidationClientTest {
     }
 
     @Test
+    void shouldReturnPassThroughWhenErrorBodyIsEmptyOrBlank() throws Exception {
+        final HttpEntity blank = mockHttpResponse(400, "   ");
+
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+
+        assertThat(response.getIsValid(), is(true));
+        assertThat(response.getMode(), is("pass-through"));
+        verify(blank, atLeastOnce()).getContent();
+    }
+
+    @Test
+    void shouldReturnPassThroughWhenErrorResponseHasNoEntity() throws Exception {
+        final HttpResponse httpResponse = mock(HttpResponse.class);
+        final StatusLine statusLine = mock(StatusLine.class);
+        when(statusLine.getStatusCode()).thenReturn(503);
+        when(httpResponse.getStatusLine()).thenReturn(statusLine);
+        when(httpResponse.getEntity()).thenReturn(null);
+        when(httpClient.execute(any(HttpPost.class))).thenReturn(httpResponse);
+
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+
+        assertThat(response.getIsValid(), is(true));
+        assertThat(response.getMode(), is("pass-through"));
+    }
+
+    @Test
     void shouldReturnPassThroughWhenErrorBodyIsLargerThanLogLimit() throws Exception {
         mockHttpResponse(400, "x".repeat(10_000));
 
@@ -210,6 +236,32 @@ class ResultsValidationClientTest {
 
         assertThat(response.getIsValid(), is(true));
         verify(httpClient).execute(any(HttpPost.class));
+    }
+
+    @Test
+    void isValidationEnabled_trueWhenToggleOnAndEnabled() {
+        assertThat(resultsValidationClient.isValidationEnabled(), is(true));
+    }
+
+    @Test
+    void isValidationEnabled_falseWhenToggleOff() {
+        when(featureControlGuard.isFeatureEnabled("ResultsValidation")).thenReturn(false);
+
+        assertThat(resultsValidationClient.isValidationEnabled(), is(false));
+    }
+
+    @Test
+    void isValidationEnabled_trueWhenToggleLookupFails() {
+        when(featureControlGuard.isFeatureEnabled("ResultsValidation")).thenThrow(new RuntimeException("feature store unavailable"));
+
+        assertThat(resultsValidationClient.isValidationEnabled(), is(true));
+    }
+
+    @Test
+    void isValidationEnabled_falseWhenStaticallyDisabled() {
+        setField(resultsValidationClient, "enabled", "false");
+
+        assertThat(resultsValidationClient.isValidationEnabled(), is(false));
     }
 
     @Test

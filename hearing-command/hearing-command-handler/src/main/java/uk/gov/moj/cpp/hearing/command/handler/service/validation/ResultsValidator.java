@@ -13,4 +13,12 @@ public interface ResultsValidator {
      * {@code enabled} blocks; absent or {@code disabled} means log-only.
      */
     boolean isShareBlockingEnabled();
+
+    /**
+     * Whether {@link #validate} will actually call the validator: the {@code ResultsValidation}
+     * feature toggle is on (a toggle lookup failure counts as on, fail-open) and the JNDI
+     * env-entry {@code resultsvalidator.enabled} is {@code true}. Lets callers skip work that only
+     * feeds the validator (e.g. the electronic monitoring status lookup) when it will not run.
+     */
+    boolean isValidationEnabled();
 }
