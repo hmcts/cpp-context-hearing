@@ -22,6 +22,8 @@ import uk.gov.justice.core.courts.CourtCentre;
 import uk.gov.justice.core.courts.HearingLanguage;
 import uk.gov.justice.core.courts.VerdictType;
 import uk.gov.justice.hearing.courts.referencedata.EnforcementArea;
+import uk.gov.justice.hearing.courts.referencedata.EnforcementAreaBacs;
+import uk.gov.justice.hearing.courts.referencedata.LocalJusticeArea;
 import uk.gov.justice.hearing.courts.referencedata.LocalJusticeAreasResult;
 import uk.gov.justice.hearing.courts.referencedata.OrganisationalUnit;
 import uk.gov.justice.hearing.courts.referencedata.Prosecutor;
@@ -317,6 +319,16 @@ public class ReferenceDataStub {
 
     public static void stub(final EnforcementArea enforcementArea, String ouCode) {
         stub(enforcementArea, REFERENCE_DATA_RESULT_ENFORCEMENT_AREA_QUERY_URL, REFERENCE_DATA_RESULT_ENFORCEMENT_AREA_MEDIA_TYPE, "localJusticeAreaNationalCourtCode", ouCode);
+    }
+
+    private static EnforcementArea enforcementAreaForLja(final String ljaCode) {
+        return EnforcementArea.enforcementArea()
+                .withLocalJusticeArea(LocalJusticeArea.localJusticeArea()
+                        .withNationalCourtCode(ljaCode)
+                        .withName("Liverpool LJA")
+                        .withWelshName("Llys Y Goron Lerpwl")
+                        .build())
+                .build();
     }
 
     public static void stub(final LocalJusticeAreasResult enforcementArea, String ouCode) {
@@ -832,12 +844,19 @@ public class ReferenceDataStub {
                 .replace("OU_ID", ouId);
         final JsonObject payloadJson = new StringToJsonObjectConverter().convert(payloadAsString);
 
-
         stubFor(get(urlPathMatching(REFERENCE_DATA_RESULT_ORGANISATION_UNIT_QUERY_URL + "/" + ouId)).withHeader("Accept", equalTo("application/vnd.referencedata.query.organisation-unit+json"))
                 .willReturn(aResponse().withStatus(SC_OK)
                         .withHeader("CPPID", randomUUID().toString())
                         .withHeader("Content-Type", REFERENCE_DATA_RESULT_ORGANISATION_UNIT_V1_MEDIA_TYPE)
                         .withBody(payloadJson.toString())));
+
+        stubFor(get(urlPathMatching(REFERENCE_DATA_RESULT_ORGANISATION_UNIT_QUERY_URL + "/" + ouId)).withHeader("Accept", equalTo(REFERENCE_DATA_RESULT_ORGANISATION_UNIT_MEDIA_TYPE))
+                .willReturn(aResponse().withStatus(SC_OK)
+                        .withHeader("CPPID", randomUUID().toString())
+                        .withHeader("Content-Type", REFERENCE_DATA_RESULT_ORGANISATION_UNIT_MEDIA_TYPE)
+                        .withBody(payloadJson.toString())));
+
+        stub(enforcementAreaForLja("1810"), "1810");
     }
 
 
@@ -941,6 +960,15 @@ public class ReferenceDataStub {
 
 
     public static void stubOrganisationalUnit(final UUID id, final String oucode) {
+        final EnforcementAreaBacs enforcementAreaBacs = EnforcementAreaBacs.enforcementAreaBacs()
+                .withBankAccntName("HMCTS Test")
+                .withBankAccntNum(12345678)
+                .withBankAccntSortCode("60-70-80")
+                .withBankAddressLine1("Test Court")
+                .withPaymentQueriesPostcode("L2 1XA")
+                .withRemittanceAdviceEmailAddress("test@justice.gov.uk")
+                .build();
+
         final OrganisationalUnit organisationalUnit = OrganisationalUnit.organisationalUnit()
                 .withOucode(oucode)
                 .withId(id.toString())
@@ -952,9 +980,12 @@ public class ReferenceDataStub {
                 .withWelshAddress4("Welsh address4")
                 .withWelshAddress4("Welsh address5")
                 .withPostcode("AL4 9LG")
+                .withLja("1810")
+                .withEnforcementArea(enforcementAreaBacs)
                 .build();
 
         ReferenceDataStub.stub(organisationalUnit);
+        stub(enforcementAreaForLja("1810"), "1810");
     }
 
     public static void stubOrganisationUnitById(final UUID id) {

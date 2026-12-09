@@ -1,0 +1,240 @@
+{
+  "hearingId": "a1b2c3d4-e5f6-7890-ab12-cd34ef567890",
+  "sharedTime": "2025-11-18T10:00:00.000Z",
+  "courtClerk": {
+    "firstName": "Test",
+    "lastName": "Clerk",
+    "userId": "a085e359-6069-4694-8820-7810e7dfe762"
+  },
+  "hearing": {
+    "courtCentre": {
+      "address": {
+        "address1": "176A Lavender Hill",
+        "address2": "London",
+        "address3": "",
+        "address4": "",
+        "address5": "",
+        "postcode": "SW11 1JU"
+      },
+      "code": "B01LY00",
+      "courtHearingLocation": "B01LY01",
+      "id": "f8254db1-1683-483e-afb3-b87fde5a0a26",
+      "lja": {
+        "ljaCode": "2577",
+        "ljaName": "South West London Magistrates Court"
+      },
+      "name": "Lavender Hill Magistrates Court",
+      "roomId": "9e4932f7-97b2-3010-b942-ddd2624e4dd8",
+      "roomName": "Courtroom 01"
+    },
+    "defendantAttendance": [
+      {
+        "attendanceDays": [
+          {
+            "attendanceType": "IN_PERSON",
+            "day": "2025-11-18"
+          }
+        ],
+        "defendantId": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8"
+      }
+    ],
+    "hasSharedResults": true,
+    "hearingDays": [
+      {
+        "courtCentreId": "f8254db1-1683-483e-afb3-b87fde5a0a26",
+        "courtRoomId": "9e4932f7-97b2-3010-b942-ddd2624e4dd8",
+        "hasSharedResults": true,
+        "isCancelled": false,
+        "listedDurationMinutes": 20,
+        "listingSequence": 0,
+        "sittingDay": "2025-11-18T10:00:00.000Z"
+      }
+    ],
+    "hearingLanguage": "ENGLISH",
+    "id": "a1b2c3d4-e5f6-7890-ab12-cd34ef567890",
+    "jurisdictionType": "MAGISTRATES",
+    "prosecutionCases": [
+      {
+        "caseStatus": "ACTIVE",
+        "cpsOrganisation": "A30AB00",
+        "defendants": [
+          {
+            "courtProceedingsInitiated": "2025-11-18T09:00:00.000Z",
+            "id": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8",
+            "isYouth": false,
+            "masterDefendantId": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8",
+            "offences": [
+              {
+                "count": 1,
+                "endorsableFlag": false,
+                "id": "d1e2f3a4-b5c6-7890-de12-f3a4b5c6d7e8",
+                "listingNumber": 1,
+                "modeOfTrial": "Summary",
+                "offenceCode": "CA03012",
+                "offenceDateCode": 1,
+                "offenceDefinitionId": "6588ffee-89ec-36a2-ab90-a54177cbda97",
+                "offenceLegislation": "Contrary to section 363 of the Communications Act 2003.",
+                "offenceTitle": "Possess control TV set without a licence",
+                "orderIndex": 1,
+                "startDate": "2025-01-10",
+                "wording": "Synthetic test defendant set up a cable without a valid license."
+              }
+            ],
+            "personDefendant": {
+              "arrestSummonsNumber": "SYNTH000001",
+              "personDetails": {
+                "address": {
+                  "address1": "1 Test Street",
+                  "address2": "London",
+                  "postcode": "SW1A 1AA"
+                },
+                "dateOfBirth": "1990-06-15",
+                "documentationLanguageNeeds": "ENGLISH",
+                "firstName": "Synthetic",
+                "gender": "MALE",
+                "hearingLanguageNeeds": "ENGLISH",
+                "lastName": "TestDefendant",
+                "title": "MR"
+              }
+            },
+            "prosecutionAuthorityReference": "SYNTH000001",
+            "prosecutionCaseId": "c4d5e6f7-a8b9-0123-c4d5-e6f7a8b9c0d1"
+          }
+        ],
+        "id": "c4d5e6f7-a8b9-0123-c4d5-e6f7a8b9c0d1",
+        "initiationCode": "C",
+        "originatingOrganisation": "GAEAA01",
+        "prosecutionCaseIdentifier": {
+          "address": {
+            "address1": "Test Police HQ",
+            "address2": "London",
+            "postcode": "SW1A 2AA"
+          },
+          "prosecutionAuthorityCode": "TESTPF",
+          "prosecutionAuthorityName": "Test Police Force",
+          "prosecutionAuthorityOUCode": "TESTORG"
+        }
+      }
+    ],
+    "type": {
+      "description": "First hearing",
+      "id": "4a0e892d-c0c5-3c51-95b8-704d8c781776"
+    }
+  },
+  "variantDirectory": [],
+  "completedResultLinesStatus": {},
+  "targets": [
+    {
+      "caseId": "c4d5e6f7-a8b9-0123-c4d5-e6f7a8b9c0d1",
+      "defendantId": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8",
+      "draftResult": "{}",
+      "hearingDay": "2025-11-18",
+      "hearingId": "a1b2c3d4-e5f6-7890-ab12-cd34ef567890",
+      "masterDefendantId": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8",
+      "offenceId": "d1e2f3a4-b5c6-7890-de12-f3a4b5c6d7e8",
+      "resultLines": [
+        {
+          "caseId": "c4d5e6f7-a8b9-0123-c4d5-e6f7a8b9c0d1",
+          "childResultLineIds": [
+            "b3c4d5e6-f7a8-9012-b3c4-d5e6f7a8b9c0"
+          ],
+          "defendantId": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8",
+          "isComplete": true,
+          "isDeleted": false,
+          "isModified": true,
+          "level": "OFFENCE",
+          "masterDefendantId": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8",
+          "offenceId": "d1e2f3a4-b5c6-7890-de12-f3a4b5c6d7e8",
+          "orderedDate": "2025-11-18",
+          "prompts": [
+            {
+              "id": "61f951c3-f18d-4a44-ae4a-0cad4efb4133",
+              "label": "Defendant to attend the next hearing",
+              "promptRef": "defendantToAttendTheNextHearing",
+              "value": "true"
+            }
+          ],
+          "resultDefinitionId": "d278650c-e429-11e8-9f32-f2801f1b9fd1",
+          "resultLabel": "Adjournment",
+          "resultLineId": "a2b3c4d5-e6f7-8901-a2b3-c4d5e6f7a8b9",
+          "shadowListed": false,
+          "sharedDate": "2025-11-18",
+          "shortCode": "a"
+        },
+        {
+          "caseId": "c4d5e6f7-a8b9-0123-c4d5-e6f7a8b9c0d1",
+          "childResultLineIds": [],
+          "defendantId": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8",
+          "isComplete": true,
+          "isDeleted": false,
+          "isModified": true,
+          "level": "OFFENCE",
+          "masterDefendantId": "f1a2b3c4-d5e6-7890-f1a2-b3c4d5e6f7a8",
+          "offenceId": "d1e2f3a4-b5c6-7890-de12-f3a4b5c6d7e8",
+          "orderedDate": "2025-11-18",
+          "parentResultLineIds": [
+            "a2b3c4d5-e6f7-8901-a2b3-c4d5e6f7a8b9"
+          ],
+          "prompts": [
+            {
+              "id": "3e7ae7bd-f736-4729-ab06-82bf966bc72f",
+              "label": "Week Commencing",
+              "promptRef": "weekCommencing",
+              "value": "2025-11-17"
+            },
+            {
+              "id": "66868c04-72c4-46d9-a4fc-860a82107475",
+              "label": "Courthouse organisation name",
+              "promptRef": "hCHOUSEOrganisationName",
+              "value": "Southwark Crown Court"
+            },
+            {
+              "id": "49ec9b26-dd63-4637-b2e9-55ba9948a90f",
+              "label": "Courtroom",
+              "promptRef": "HCROOM",
+              "value": "Courtroom 01"
+            },
+            {
+              "id": "c1116d12-dd35-4171-807a-2cb845357d22",
+              "label": "Hearing type",
+              "promptRef": "HTYPE",
+              "value": "Plea & Trial Preparation"
+            },
+            {
+              "id": "d85cc2d7-66c8-471e-b6ff-c1bc60c6cdac",
+              "label": "Estimated duration",
+              "promptRef": "HEST",
+              "value": "3 DAYS"
+            },
+            {
+              "id": "e73e6ab8-9bfe-4135-9fe6-f526544584d6",
+              "label": "Booking reference",
+              "promptRef": "bookingReference",
+              "value": "c1d2e3f4-a5b6-7890-cd12-ef3456789012"
+            }
+          ],
+          "resultDefinitionId": "fbed768b-ee95-4434-87c8-e81cbc8d24c8",
+          "resultLabel": "Next hearing in Crown Court",
+          "resultLineId": "b3c4d5e6-f7a8-9012-b3c4-d5e6f7a8b9c0",
+          "shadowListed": false,
+          "sharedDate": "2025-11-18",
+          "shortCode": "nhccs"
+        }
+      ],
+      "shadowListed": false,
+      "targetId": "d1e2f3a4-b5c6-7890-de12-f3a4b5c6d7e8"
+    }
+  ],
+  "savedTargets": [],
+  "defendantDetailsChanged": [],
+  "isReshare": false,
+  "newAmendmentResults": [
+    {
+      "id": "a2b3c4d5-e6f7-8901-a2b3-c4d5e6f7a8b9"
+    },
+    {
+      "id": "b3c4d5e6-f7a8-9012-b3c4-d5e6f7a8b9c0"
+    }
+  ],
+  "hearingDay": "2025-11-18"
+}

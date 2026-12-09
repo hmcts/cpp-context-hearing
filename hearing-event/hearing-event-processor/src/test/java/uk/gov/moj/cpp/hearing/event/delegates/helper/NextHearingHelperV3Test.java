@@ -368,6 +368,78 @@ public class NextHearingHelperV3Test  {
 
     }
     @Test
+    public void shouldPopulateNextHearingForCrownCourtWcWithBookingReferenceAndIsoDate() {
+        final JsonEnvelope event = getJsonEnvelop("/data/hearing.results-shared-v3-with-nexthearing-crowncourt-week-commencing-booking-reference.json");
+
+        setupMocks(event, null);
+
+        final ResultDefinition resultDefinition = jsonObjectToObjectConverter
+                .convert(givenPayload("/data/resultdefinition-fbed768b-ee95-4434-87c8-e81cbc8d24c8.json"), ResultDefinition.class);
+
+        final ResultsSharedV3 resultsSharedV3 = jsonObjectToObjectConverter
+                .convert(event.payloadAsJsonObject(), ResultsSharedV3.class);
+
+        final List<ResultLine2> resultLine2s = getResultLines(resultsSharedV3);
+
+        final ResultLine2 resultLine = resultsSharedV3.getTargets().get(0).getResultLines().stream()
+                .filter(rl -> rl.getResultLabel().equalsIgnoreCase("Next hearing in Crown Court"))
+                .findFirst().get();
+
+        final Optional<NextHearing> nextHearing = nextHearingHelperV3.getNextHearing(
+                event, resultDefinition, resultLine2s, resultLine,
+                getPrompts(resultsSharedV3, resultDefinition), resultsSharedV3, resultDefinitions);
+
+        assertTrue(nextHearing.isPresent());
+        final NextHearing nh = nextHearing.get();
+        // WC path skips populateListedStartDateTime — listedStartDateTime must be null
+        assertThat(nh.getListedStartDateTime(), is(nullValue()));
+        // weekCommencing prompt "2025-11-17" (yyyy-MM-dd) must parse to Monday 17 Nov 2025
+        assertThat(nh.getWeekCommencingDate(), is(LocalDate.of(2025, 11, 17)));
+        // bookingReference prompt must round-trip through UUID
+        assertThat(nh.getBookingReference(), is(fromString("c1d2e3f4-a5b6-7890-cd12-ef3456789012")));
+        // "3 DAYS" = 3 × 360 min/court-day = 1080 minutes
+        assertThat(nh.getEstimatedMinutes(), is(1080));
+        assertThat(nh.getEstimatedDuration(), is("3 DAYS"));
+        // court centre org has OucodeL1Code "C" → CROWN
+        assertThat(nh.getJurisdictionType(), is(JurisdictionType.CROWN));
+    }
+
+    // The existing shouldPopulateNextHearingForCrownCourtHearingWithNoListedTime covers dd/MM/yyyy
+    // ("06/05/2024"). This test confirms the WC date also parses when the value arrives in
+    // dd/MM/yyyy format in the presence of a bookingReference (using the no-listing-time fixture,
+    // which uses that format, plus the booking-reference fixture as the reference point).
+    @Test
+    public void shouldParseWcDateFromSlashFormatWhenBookingReferenceAlsoPresent() {
+        // The no-listing-time fixture has weekCommencing = "06/05/2024" (dd/MM/yyyy)
+        final JsonEnvelope event = getJsonEnvelop("/data/hearing.results-shared-with-nexthearing-v3-crowncourt-no-listing-time.json");
+
+        setupMocks(event, null);
+
+        final ResultDefinition resultDefinition = jsonObjectToObjectConverter
+                .convert(givenPayload("/data/resultdefinition-fbed768b-ee95-4434-87c8-e81cbc8d24c8.json"), ResultDefinition.class);
+
+        final ResultsSharedV3 resultsSharedV3 = jsonObjectToObjectConverter
+                .convert(event.payloadAsJsonObject(), ResultsSharedV3.class);
+
+        final List<ResultLine2> resultLine2s = getResultLines(resultsSharedV3);
+
+        final ResultLine2 resultLine = resultsSharedV3.getTargets().get(0).getResultLines().stream()
+                .filter(rl -> rl.getResultLabel().equalsIgnoreCase("Next hearing in Crown Court"))
+                .findFirst().get();
+
+        final Optional<NextHearing> nextHearing = nextHearingHelperV3.getNextHearing(
+                event, resultDefinition, resultLine2s, resultLine,
+                getPrompts(resultsSharedV3, resultDefinition), resultsSharedV3, resultDefinitions);
+
+        assertTrue(nextHearing.isPresent());
+        // dd/MM/yyyy "06/05/2024" must parse to 6 May 2024
+        assertThat(nextHearing.get().getWeekCommencingDate(), is(LocalDate.of(2024, 5, 6)));
+        // listedStartDateTime must be null (WC skips populateListedStartDateTime)
+        assertThat(nextHearing.get().getListedStartDateTime(), is(nullValue()));
+        assertThat(nextHearing.get().getJurisdictionType(), is(JurisdictionType.CROWN));
+    }
+
+    @Test
     public void shouldPopulateNextHearingForCrownCourtHearingWithNoListedTime() {
         final JsonEnvelope event = getJsonEnvelop("/data/hearing.results-shared-with-nexthearing-v3-crowncourt-no-listing-time.json");
 

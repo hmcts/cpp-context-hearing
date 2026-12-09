@@ -29,6 +29,7 @@ import uk.gov.moj.cpp.hearing.command.result.UpdateResultLinesStatusCommand;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ResultsValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.SessionAvailabilityValidator;
 import uk.gov.moj.cpp.hearing.command.handler.service.validation.ValidationRequestMapper;
+import uk.gov.moj.cpp.hearing.command.handler.service.validation.WeekCommencingBookingValidator;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationRequest;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationResponse;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationErrors;
@@ -80,6 +81,9 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
 
     @Inject
     private SessionAvailabilityValidator sessionAvailabilityValidator;
+
+    @Inject
+    private WeekCommencingBookingValidator weekCommencingBookingValidator;
 
 
     @Handles("hearing.command.save-draft-result")
@@ -208,20 +212,29 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
         final String userIdString = userId != null ? userId.toString() : "";
 
         final DraftValidationResponse resultsValidation = resultsValidationClient.validate(validationRequest, userIdString);
-        final ValidationErrors sessionErrors = sessionAvailabilityValidator.validate(command.getResultLines(), hearingAggregate.getHearing());
+        final SessionAvailabilityValidator.SessionAvailabilityResult sessionResult =
+                sessionAvailabilityValidator.validateWithStatuses(command.getResultLines(), hearingAggregate.getHearing());
+        final ValidationErrors sessionErrors = sessionResult.errors();
+        // Run WC check only after session availability passes: a lost hold must be fixed first.
+        final ValidationErrors weekCommencingErrors = SessionAvailabilityValidator.isEmpty(sessionErrors)
+                ? weekCommencingBookingValidator.validate(command.getResultLines(), hearingAggregate.getHearing(),
+                        sessionResult.bookingStatuses())
+                : new ValidationErrors();
         long end = System.currentTimeMillis();
         LOGGER.info("Validation API call took {} ms for userId={} and for hearingId={}", end - start, userIdString, validationRequest.getHearingId());
 
         // The validator's own rules block only with resultsvalidator.share.blocking on; otherwise they are
         // logged and left out of the failure. A session that is no longer held always blocks the share,
-        // reported in the validator's own shape.
+        // reported in the validator's own shape. Week-commencing booking errors always block.
         final boolean shareBlocking = resultsValidationClient.isShareBlockingEnabled();
         if (!shareBlocking && !Boolean.TRUE.equals(resultsValidation.getIsValid())) {
             LOGGER.warn("Results validation failed for hearing {} but share-blocking is disabled (JNDI resultsvalidator.share.blocking); not blocking on it. Validation errors: {}",
                     command.getHearingId(), resultsValidation.getErrors());
         }
-        final DraftValidationResponse validationResponse = withSessionAvailability(
-                shareBlocking ? resultsValidation : new DraftValidationResponse().isValid(true), sessionErrors);
+        final DraftValidationResponse validationResponse = withWeekCommencingBooking(
+                withSessionAvailability(
+                        shareBlocking ? resultsValidation : new DraftValidationResponse().isValid(true), sessionErrors),
+                weekCommencingErrors);
 
         if (!Boolean.TRUE.equals(validationResponse.getIsValid())) {
             LOGGER.info("Share blocked by validation errors for hearing {}", command.getHearingId());
@@ -287,6 +300,25 @@ public class ShareResultsCommandHandler extends AbstractCommandHandler {
         final List<String> rulesEvaluated = new ArrayList<>(
                 validationResponse.getRulesEvaluated() != null ? validationResponse.getRulesEvaluated() : List.of());
         rulesEvaluated.add(SessionAvailabilityValidator.RULE_ID);
+        return validationResponse
+                .isValid(false)
+                .rulesEvaluated(rulesEvaluated)
+                .errors(new ValidationErrors().validationIssues(issues).errorMessages(errorMessages));
+    }
+
+    private static DraftValidationResponse withWeekCommencingBooking(final DraftValidationResponse validationResponse,
+                                                                     final ValidationErrors weekCommencingErrors) {
+        if (WeekCommencingBookingValidator.isEmpty(weekCommencingErrors)) {
+            return validationResponse;
+        }
+        final ValidationErrors errors = validationResponse.getErrors() != null ? validationResponse.getErrors() : new ValidationErrors();
+        final List<ValidationIssue> issues = new ArrayList<>(errors.getValidationIssues() != null ? errors.getValidationIssues() : List.of());
+        issues.addAll(weekCommencingErrors.getValidationIssues());
+        final List<String> errorMessages = new ArrayList<>(errors.getErrorMessages() != null ? errors.getErrorMessages() : List.of());
+        errorMessages.addAll(weekCommencingErrors.getErrorMessages());
+        final List<String> rulesEvaluated = new ArrayList<>(
+                validationResponse.getRulesEvaluated() != null ? validationResponse.getRulesEvaluated() : List.of());
+        rulesEvaluated.add(WeekCommencingBookingValidator.RULE_ID);
         return validationResponse
                 .isValid(false)
                 .rulesEvaluated(rulesEvaluated)

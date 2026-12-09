@@ -56,6 +56,8 @@ public class HearingRepositoryTest {
     private static final List<uk.gov.justice.core.courts.Hearing> hearingsWithHearingDay = new ArrayList<>();
     private static final uk.gov.justice.core.courts.Hearing simpleHearing = minimumInitiateHearingTemplate().getHearing();
 
+    private final List<uk.gov.justice.core.courts.Hearing> adhocHearings = new ArrayList<>();
+
     @Inject
     private HearingRepository hearingRepository;
 
@@ -109,6 +111,8 @@ public class HearingRepositoryTest {
     public void teardown() {
         hearings.forEach(hearing -> hearingRepository.attachAndRemove(hearingRepository.findBy(hearing.getId())));
         hearingsWithHearingDay.forEach(hearing -> hearingRepository.attachAndRemove(hearingRepository.findBy(hearing.getId())));
+        adhocHearings.forEach(hearing -> hearingRepository.attachAndRemove(hearingRepository.findBy(hearing.getId())));
+        adhocHearings.clear();
     }
 
     @Test
@@ -617,6 +621,6 @@ public class HearingRepositoryTest {
         hearingEntity.setCourtApplicationsJson(hearingEntity.getCourtApplicationsJson().substring(0, 255));
         hearingEntity.getProsecutionCases().iterator().next().setMarkers(null);
         hearingRepository.save(hearingEntity);
-        hearings.add(initiateHearingCommand.getHearing());
+        adhocHearings.add(initiateHearingCommand.getHearing());
     }
 }

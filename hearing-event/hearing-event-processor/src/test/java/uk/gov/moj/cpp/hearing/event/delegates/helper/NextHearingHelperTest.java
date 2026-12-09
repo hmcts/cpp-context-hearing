@@ -10,6 +10,7 @@ import static java.util.UUID.randomUUID;
 import static java.util.stream.Collectors.toList;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -288,7 +289,7 @@ public class NextHearingHelperTest extends ReferenceDataClientTestBase {
         assertThat(nextHearing.getBookingReference().toString(), is("8fc6a7c0-477e-493c-add9-ad4fda322b31"));
         assertThat(nextHearing.getReservedJudiciary(), is(false));
         assertThat(nextHearing.getExistingHearingId().toString(), is("beafea22-9862-4cf6-b595-25a7436664bb"));
-        assertThat(nextHearing.getWeekCommencingDate(), is(LocalDate.parse("2019-09-09")));
+        assertThat(nextHearing.getWeekCommencingDate(), is(nullValue()));
     }
 
     private void assertCourtCentre(final CourtCentre courtCentre) {

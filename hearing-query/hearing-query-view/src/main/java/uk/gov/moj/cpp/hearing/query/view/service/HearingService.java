@@ -709,6 +709,9 @@ public class HearingService {
         UUID relatedApplicationId = null;
 
         Hearing hearingEntity = hearingRepository.findBy(hearingId);
+        if (hearingEntity == null) {
+            return new HearingDetailsResponse();
+        }
         if (isDDJ) {
             hearingEntity = filterHearingsBasedOnPermissions.filterHearings(Arrays.asList(hearingEntity), accessibleCaseAndApplicationIds).stream().findFirst().orElse(null);
         }

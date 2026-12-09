@@ -21,7 +21,21 @@
       "defaultDurationHrs": "06:00",
       "lastModified": "2019-11-26T17:55:30.860Z",
       "cpsEmailAddress": "LiverpoolCrownCourt@cps.gov.uk",
-      "courtLocationCode": "0325"
+      "courtLocationCode": "0325",
+      "enforcementArea": {
+        "bankAccntName": "HMCTS Liverpool",
+        "bankAccntNum": 12345678,
+        "bankAccntSortCode": "60-70-80",
+        "bankAddressLine1": "Liverpool Magistrates Court",
+        "bankAddressLine2": "Derby Square",
+        "bankAddressLine3": "Liverpool",
+        "courtLocationCode": "0325",
+        "paymentQueriesAddress1": "HMCTS Liverpool",
+        "paymentQueriesAddress2": "Derby Square",
+        "paymentQueriesAddress3": "Liverpool",
+        "paymentQueriesPostcode": "L2 1XA",
+        "remittanceAdviceEmailAddress": "liverpool.mc@justice.gov.uk"
+      }
     }
   ]
 }

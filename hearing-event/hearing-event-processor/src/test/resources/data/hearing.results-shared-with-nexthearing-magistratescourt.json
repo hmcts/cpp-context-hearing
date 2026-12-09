@@ -712,11 +712,6 @@
               "id": "25f8cf9f-925a-444c-ba7e-aff4811b9a96",
               "label": "Reserved Judiciary",
               "value": "false"
-            },
-            {
-              "id":"800db127-e78e-47cd-a602-b1c12a89d90b",
-              "label":"Week Commencing Date",
-              "value": "09/09/2019"
             }
           ],
           "resultDefinitionId": "70c98fa6-804d-11e8-adc0-fa7ae01bbebc",

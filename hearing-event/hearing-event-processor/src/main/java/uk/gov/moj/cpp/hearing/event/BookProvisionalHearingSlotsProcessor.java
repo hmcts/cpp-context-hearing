@@ -74,11 +74,12 @@ public class BookProvisionalHearingSlotsProcessor {
         final JsonArrayBuilder arrayBuilder = createArrayBuilder();
         bookProvisionalHearingSlots.getSlots().forEach(
                 bookProvisionalHearingSlotsCommand -> {
-                    final String hearingStartTimeStr = Objects.nonNull(bookProvisionalHearingSlotsCommand.getHearingStartTime()) ?
-                            bookProvisionalHearingSlotsCommand.getHearingStartTime().format(DATE_TIME_FORMATTER) : StringUtils.EMPTY;
                     final JsonObjectBuilder slotBuilder = createObjectBuilder()
-                            .add("courtScheduleId", bookProvisionalHearingSlotsCommand.getCourtScheduleId().toString())
-                            .add("hearingStartTime", hearingStartTimeStr);
+                            .add("courtScheduleId", bookProvisionalHearingSlotsCommand.getCourtScheduleId().toString());
+                    // Omit rather than send null: courtscheduler rejects an empty-string datetime.
+                    if (Objects.nonNull(bookProvisionalHearingSlotsCommand.getHearingStartTime())) {
+                        slotBuilder.add("hearingStartTime", bookProvisionalHearingSlotsCommand.getHearingStartTime().format(DATE_TIME_FORMATTER));
+                    }
                     // Omit rather than send null: JsonObjectBuilder.add rejects nulls, and
                     // courtscheduler treats an absent duration as "slot-based, none needed".
                     if (Objects.nonNull(bookProvisionalHearingSlotsCommand.getDuration())) {
