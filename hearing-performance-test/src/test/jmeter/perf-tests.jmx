@@ -84,6 +84,16 @@
             <stringProp name="Argument.value">200</stringProp>
             <stringProp name="Argument.metadata">=</stringProp>
           </elementProp>
+          <elementProp name="stuckStreamSettleMs" elementType="Argument">
+            <stringProp name="Argument.name">stuckStreamSettleMs</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.hearing.stuckStreamSettleMs, 600000)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="stuckStreamConfirmMs" elementType="Argument">
+            <stringProp name="Argument.name">stuckStreamConfirmMs</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.hearing.stuckStreamConfirmMs, 120000)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
         </collectionProp>
       </elementProp>
     </TestPlan>
@@ -3305,6 +3315,141 @@ println(&quot;sumPositionsEventIndexer: &quot; + sumPositionsEventIndexer + &quo
           </TestAction>
           <hashTree/>
         </hashTree>
+      </hashTree>
+      <PostThreadGroup guiclass="PostThreadGroupGui" testclass="PostThreadGroup" testname="Stuck Stream Check" enabled="true">
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+          <stringProp name="LoopController.loops">1</stringProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">1</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.duration"></stringProp>
+        <stringProp name="ThreadGroup.delay"></stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      </PostThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Stuck Streams" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">// PEG-3764: counts stuck streams once the load has finished.
+// A stream is stuck when its next event (stream_status.position + 1) is sitting in stream_buffer, the stream has
+// no stream error, and that stays the same for stuckStreamConfirmMs. A healthy listener drains that event within
+// the same delivery, so it should never stay. Waits up to stuckStreamSettleMs for the listener to catch up.
+import org.apache.jmeter.protocol.jdbc.config.DataSourceElement
+
+final String candidatesQuery = '''
+    SELECT s.stream_id::text AS stream_id, s.source, s.component, s.position
+    FROM stream_status s
+    JOIN stream_buffer b
+      ON b.stream_id = s.stream_id AND b.source = s.source AND b.component = s.component AND b.position = s.position + 1
+    WHERE s.stream_error_id IS NULL'''
+
+final String summaryQuery = '''
+    SELECT (SELECT count(*) FROM stream_buffer) AS buffered_events,
+           (SELECT count(*) FROM (SELECT DISTINCT stream_id, source, component FROM stream_buffer) streams) AS buffered_streams,
+           (SELECT count(*) FROM stream_status WHERE stream_error_id IS NOT NULL) AS errored_streams,
+           (SELECT coalesce(sum(coalesce(latest_known_position, position) - position), 0)
+              FROM stream_status WHERE component = 'EVENT_LISTENER') AS listener_backlog,
+           (SELECT setting FROM pg_settings WHERE name = 'max_connections') AS max_connections,
+           (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend') AS connections_in_use'''
+
+final def query = { String sql -&gt;
+    final def connection = DataSourceElement.getConnection('hearingviewstore')
+    try {
+        final def resultSet = connection.createStatement().executeQuery(sql)
+        final def metaData = resultSet.getMetaData()
+        final def rows = []
+        while (resultSet.next()) {
+            rows.add((1..metaData.getColumnCount()).collectEntries { [(metaData.getColumnLabel(it)): resultSet.getObject(it)] })
+        }
+        return rows
+    } finally {
+        connection.close()
+    }
+}
+
+final long settleMs = Long.parseLong(vars.get('stuckStreamSettleMs').trim())
+final long confirmMs = Long.parseLong(vars.get('stuckStreamConfirmMs').trim())
+final long checkIntervalMs = 15000L
+final long started = System.currentTimeMillis()
+final def firstSeen = [:]
+def candidates = [] as Set
+def stuck = [] as Set
+def summary = [:]
+
+while (true) {
+    final long now = System.currentTimeMillis()
+    candidates = query(candidatesQuery).collect { "${it.stream_id} ${it.source} ${it.component} position ${it.position}".toString() } as Set
+    firstSeen.keySet().retainAll(candidates)
+    candidates.each { firstSeen.putIfAbsent(it, now) }
+    stuck = candidates.findAll { now - firstSeen[it] &gt;= confirmMs } as Set
+    summary = query(summaryQuery)[0]
+    final boolean listenerCaughtUp = summary.listener_backlog.toString() == '0'
+    final boolean candidatesSettled = candidates.isEmpty() || stuck.size() == candidates.size()
+    log.info("Stuck stream check: candidates ${candidates.size()}, confirmed ${stuck.size()}, listener backlog ${summary.listener_backlog}")
+    if ((listenerCaughtUp &amp;&amp; candidatesSettled) || now - started &gt;= settleMs) {
+        break
+    }
+    Thread.sleep(checkIntervalMs)
+}
+
+final int unconfirmed = candidates.size() - stuck.size()
+final long waitedSeconds = (System.currentTimeMillis() - started).intdiv(1000)
+final String message = "stuck streams: ${stuck.size()}; next event buffered but not yet confirmed stuck: ${unconfirmed}; " +
+        "buffered events: ${summary.buffered_events} in ${summary.buffered_streams} streams; " +
+        "streams with a stream error: ${summary.errored_streams}; listener backlog: ${summary.listener_backlog}; waited ${waitedSeconds}s; " +
+        "postgres connections in use: ${summary.connections_in_use} of ${summary.max_connections}"
+println('Stuck stream check: ' + message)
+log.info('Stuck stream check: ' + message)
+
+SampleResult.setSuccessful(stuck.isEmpty())
+SampleResult.setResponseCode(stuck.isEmpty() ? '200' : '500')
+SampleResult.setResponseMessage(message)
+return stuck.sort().take(100).join('\n')</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <!-- Always records the check, pass or fail, so its message reaches the published Errors.csv artifact -->
+        <ResultCollector guiclass="SimpleDataWriter" testclass="ResultCollector" testname="Stuck Stream Check Writer" enabled="true">
+          <boolProp name="ResultCollector.error_logging">false</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>false</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename">${resultDir}/errors.csv</stringProp>
+        </ResultCollector>
+        <hashTree/>
       </hashTree>
     </hashTree>
   </hashTree>
