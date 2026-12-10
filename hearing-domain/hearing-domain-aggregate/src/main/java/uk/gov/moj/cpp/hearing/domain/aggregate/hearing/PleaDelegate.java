@@ -98,6 +98,7 @@ public class PleaDelegate implements Serializable {
 
         if (nonNull(offenceId)) {
             this.momento.getApplicationOffenceValueHistory().recordEnteredPlea(offenceId, pleaUpsert.getPleaModel().getPlea());
+            this.momento.getApplicationOffenceValueHistory().recordEnteredIndicatedPlea(offenceId, pleaUpsert.getPleaModel().getIndicatedPlea());
         }
     }
 

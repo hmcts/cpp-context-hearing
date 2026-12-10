@@ -35,7 +35,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
- * Clears (granted) or restores (not granted) the plea, verdict and conviction date cloned onto a
+ * Clears (granted) or restores (not granted) the plea, indicated plea, verdict and conviction date cloned onto a
  * STAT DEC application's offences from an earlier hearing. The value each
  * offence should hold is computed from its {@link ApplicationOffenceValueHistory}, and where that differs from
  * what the hearing holds now, an {@link ApplicationClonedValuesAdjusted} records the change; applying it changes
@@ -137,7 +137,7 @@ class ApplicationClonedValuesAdjuster {
     }
 
     /**
-     * The offence with its adjusted plea, verdict and conviction date, recording the change in {@code adjustedOffences};
+     * The offence with its adjusted plea, indicated plea, verdict and conviction date, recording the change in {@code adjustedOffences};
      * the offence unchanged when nothing changes.
      */
     private Offence adjustOffence(final UUID hearingId, final UUID applicationId, final Offence offence,
@@ -151,13 +151,14 @@ class ApplicationClonedValuesAdjuster {
         return Offence.offence()
                 .withValuesFrom(offence)
                 .withPlea(adjusted.getPlea())
+                .withIndicatedPlea(adjusted.getIndicatedPlea())
                 .withVerdict(adjusted.getVerdict())
                 .withConvictionDate(adjusted.getConvictionDate())
                 .build();
     }
 
     /**
-     * Granted: the entered values without the cloned plea and verdict (from another hearing), and without a conviction
+     * Granted: the entered values without the cloned plea, indicated plea and verdict (from another hearing), and without a conviction
      * date not added or removed at this hearing. Not granted: the cloned values. An application first seen at this
      * share has no history yet: it arrived with the values it holds now ({@code previous}).
      */
@@ -170,6 +171,7 @@ class ApplicationClonedValuesAdjuster {
         final ApplicationOffenceValues entered = history.entered(applicationId, offenceId).orElse(previous);
         return new ApplicationOffenceValues(
                 isEnteredAtThisHearing(entered.getPlea(), hearingId) ? entered.getPlea() : null,
+                isEnteredAtThisHearing(entered.getIndicatedPlea(), hearingId) ? entered.getIndicatedPlea() : null,
                 isEnteredAtThisHearing(entered.getVerdict(), hearingId) ? entered.getVerdict() : null,
                 history.isConvictionDateEntered(applicationId, offenceId) ? entered.getConvictionDate() : null);
     }

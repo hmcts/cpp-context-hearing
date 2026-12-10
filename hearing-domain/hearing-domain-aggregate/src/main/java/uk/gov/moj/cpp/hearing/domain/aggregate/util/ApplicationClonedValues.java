@@ -4,6 +4,7 @@ import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 
 import uk.gov.justice.core.courts.CourtApplication;
+import uk.gov.justice.core.courts.IndicatedPlea;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.Verdict;
@@ -14,7 +15,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
- * Plea, verdict and conviction date cloned onto an application's offences from the concluded case. Answers
+ * Plea, indicated plea, verdict and conviction date cloned onto an application's offences from the concluded case. Answers
  * two questions:
  * <ul>
  *   <li>Was a value on an application offence cloned from the case, or entered at this hearing?
@@ -65,6 +66,13 @@ public final class ApplicationClonedValues {
      */
     public static boolean isEnteredAtThisHearing(final Plea plea, final UUID currentHearingId) {
         return nonNull(plea) && currentHearingId.equals(plea.getOriginatingHearingId());
+    }
+
+    /**
+     * See {@link #isEnteredAtThisHearing(Plea, UUID)}.
+     */
+    public static boolean isEnteredAtThisHearing(final IndicatedPlea indicatedPlea, final UUID currentHearingId) {
+        return nonNull(indicatedPlea) && currentHearingId.equals(indicatedPlea.getOriginatingHearingId());
     }
 
     /**
