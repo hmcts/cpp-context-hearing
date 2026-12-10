@@ -20,6 +20,10 @@
 
         <maven.build.timestamp.format>yyyyMMdd</maven.build.timestamp.format>
         <jmeter.directory>${basedir}/target/jmeter</jmeter.directory>
+        <!-- PEG-3764 stuck stream check after the load: wait at most 10 minutes for the listener to catch up, and
+             count a stream as stuck once its next event has sat in stream_buffer unchanged for 2 minutes -->
+        <jmeter.hearing.stuckStreamSettleMs>600000</jmeter.hearing.stuckStreamSettleMs>
+        <jmeter.hearing.stuckStreamConfirmMs>120000</jmeter.hearing.stuckStreamConfirmMs>
     </properties>
     <profiles>
         <profile>
@@ -150,6 +154,12 @@
                                         <jmeter.hearing.resultDir>
                                             ${jmeter.hearing.resultDir}
                                         </jmeter.hearing.resultDir>
+                                        <jmeter.hearing.stuckStreamSettleMs>
+                                            ${jmeter.hearing.stuckStreamSettleMs}
+                                        </jmeter.hearing.stuckStreamSettleMs>
+                                        <jmeter.hearing.stuckStreamConfirmMs>
+                                            ${jmeter.hearing.stuckStreamConfirmMs}
+                                        </jmeter.hearing.stuckStreamConfirmMs>
                                     </propertiesJMeter>
                                     <resultsFileFormat>xml</resultsFileFormat>
                                     <generateReports>false</generateReports>
