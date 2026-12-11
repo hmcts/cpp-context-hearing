@@ -3405,6 +3405,7 @@ final String message = "stuck streams: ${stuck.size()}; next event buffered but 
         "postgres connections in use: ${summary.connections_in_use} of ${summary.max_connections}"
 println('Stuck stream check: ' + message)
 log.info('Stuck stream check: ' + message)
+stuck.sort().each { println('Stuck stream: ' + it) }
 
 SampleResult.setSuccessful(stuck.isEmpty())
 SampleResult.setResponseCode(stuck.isEmpty() ? '200' : '500')
