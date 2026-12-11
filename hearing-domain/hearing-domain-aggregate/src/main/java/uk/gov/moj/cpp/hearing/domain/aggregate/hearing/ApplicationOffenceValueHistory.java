@@ -7,6 +7,7 @@ import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValu
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isStatDecApplication;
 
 import uk.gov.justice.core.courts.CourtApplication;
+import uk.gov.justice.core.courts.IndicatedPlea;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.Verdict;
 import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
@@ -20,7 +21,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * For each STAT DEC or REOPEN application offence: the plea, verdict and conviction date it was cloned with,
+ * For each STAT DEC or REOPEN application offence: the plea, indicated plea, verdict and conviction date it was cloned with,
  * and the values the adviser has entered since. The value a share clears to or restores to is computed
  * from these, never from the current values, which the system's own adjustments change.
  * <ul>
@@ -36,7 +37,7 @@ import java.util.function.Consumer;
 @SuppressWarnings({"squid:S2384", "PMD.BeanMembersShouldSerialize"})
 public class ApplicationOffenceValueHistory implements Serializable {
 
-    private static final long serialVersionUID = 3L;
+    private static final long serialVersionUID = 4L;
 
     // application id -> offence id -> record
     private final Map<UUID, Map<UUID, OffenceRecord>> records = new HashMap<>();
@@ -62,6 +63,13 @@ public class ApplicationOffenceValueHistory implements Serializable {
      */
     public void recordEnteredPlea(final UUID offenceId, final Plea plea) {
         forEachRecordOf(offenceId, offenceRecord -> offenceRecord.entered = offenceRecord.entered.withPlea(plea));
+    }
+
+    /**
+     * The adviser's indicated plea ({@code null} when a plea is entered without one), in every application holding the offence.
+     */
+    public void recordEnteredIndicatedPlea(final UUID offenceId, final IndicatedPlea indicatedPlea) {
+        forEachRecordOf(offenceId, offenceRecord -> offenceRecord.entered = offenceRecord.entered.withIndicatedPlea(indicatedPlea));
     }
 
     /**

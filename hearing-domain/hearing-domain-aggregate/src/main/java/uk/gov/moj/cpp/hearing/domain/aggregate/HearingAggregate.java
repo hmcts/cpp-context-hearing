@@ -232,7 +232,7 @@ public class HearingAggregate implements Aggregate {
     // null delegate and NPE on the first PTPH command. A changed id makes the framework discard
     // such a snapshot and rebuild from the event stream instead.
     // Bumped again whenever the STAT DEC / REOPEN application offence value history changes shape.
-    private static final long serialVersionUID = -6059812881894748597L;
+    private static final long serialVersionUID = -6059812881894748598L;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HearingAggregate.class);
 

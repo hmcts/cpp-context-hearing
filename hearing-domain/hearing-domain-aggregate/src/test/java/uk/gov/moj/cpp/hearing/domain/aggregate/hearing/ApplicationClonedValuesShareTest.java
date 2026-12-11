@@ -4,6 +4,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
@@ -29,6 +30,7 @@ import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixtur
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.toJson;
 
 import uk.gov.justice.core.courts.CourtApplication;
+import uk.gov.justice.core.courts.IndicatedPleaValue;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.SubjectType;
@@ -51,7 +53,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * At hearing.command.share-days-results a STAT DEC application's cloned plea,
+ * At hearing.command.share-days-results a STAT DEC application's cloned plea, indicated plea,
  * verdict and conviction date are cleared when granted and restored when not granted. Each system adjustment is
  * recorded as hearing.events.application-cloned-values-adjusted, which changes aggregate state: the aggregate holds
  * what was shared.
@@ -455,6 +457,141 @@ class ApplicationClonedValuesShareTest {
         }
     }
 
+    /**
+     * A cloned indicated plea follows the STAT DEC rule like a plea: provenance decides it (CPV-07, FR-022).
+     */
+    @Nested
+    class IndicatedPlea {
+
+        @ParameterizedTest(name = "grant clears a cloned Indicated guilty and its conviction date, live and on replay - {0}")
+        @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
+        void grantClearsClonedIndicatedGuiltyAndItsConvictionDate(final String type) {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
+                    .withApplication(type, SubjectType.INDIVIDUAL, 1).initiate();
+
+            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
+
+            final Offence shared = fixture.sharedApplicationOffence(resultsShared(events), 0, 0);
+            assertThat(shared.getIndicatedPlea(), is(nullValue()));
+            assertThat(shared.getConvictionDate(), is(nullValue()));
+
+            final List<JsonNode> adjusted = clonedValuesAdjusted(events);
+            assertThat(adjusted, hasSize(1));
+            assertThat(adjusted.get(0).path("adjustment").asText(), is("CLEARED"));
+            final JsonNode entry = offenceEntry(adjusted.get(0), fixture.offenceId(0, 0));
+            assertThat(changedFields(entry), containsInAnyOrder("indicatedPlea", "convictionDate"));
+            assertThat(entry.path("previous").path("indicatedPlea").path("indicatedPleaValue").asText(), is("INDICATED_GUILTY"));
+            assertThat(entry.path("previous").path("indicatedPlea").path("originatingHearingId").asText(), is(fixture.originatingHearingId().toString()));
+
+            for (final ClonedValuesFixture aggregate : List.of(fixture, fixture.replayed())) {
+                assertThat(aggregate.aggregateApplicationOffence(0, 0).getIndicatedPlea(), is(nullValue()));
+                assertThat(aggregate.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.NONE));
+            }
+        }
+
+        @ParameterizedTest(name = "indicated plea {0} entered at the hearing is kept on grant, with the conviction date it sets")
+        @EnumSource(value = IndicatedPleaValue.class, names = {"INDICATED_GUILTY", "INDICATED_NOT_GUILTY"})
+        void indicatedPleaEnteredAtTheHearingIsKeptOnGrant(final IndicatedPleaValue entered) {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
+                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.enterIndicatedPlea(0, 0, entered);
+
+            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
+
+            final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
+            assertThat(offence.getIndicatedPlea().getIndicatedPleaValue(), is(entered));
+            assertThat(offence.getIndicatedPlea().getOriginatingHearingId(), is(fixture.hearingId()));
+            assertThat(offence.getIndicatedPlea().getIndicatedPleaDate(), is(fixture.hearingDate()));
+            assertThat(offence.getConvictionDate(), is(entered == IndicatedPleaValue.INDICATED_GUILTY ? fixture.hearingDate() : null));
+            assertThat(fixture.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.of(offence)));
+        }
+
+        @Test
+        void indicatedPleaEnteredAtTheHearingIsRecordedAsEntered() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
+                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+
+            fixture.enterIndicatedPlea(0, 0, IndicatedPleaValue.INDICATED_NOT_GUILTY);
+
+            final ApplicationOffenceValues entered = fixture.history().entered(fixture.applicationId(0), fixture.offenceId(0, 0)).orElseThrow();
+            assertThat(entered.getIndicatedPlea().getIndicatedPleaValue(), is(IndicatedPleaValue.INDICATED_NOT_GUILTY));
+            assertThat(entered.getIndicatedPlea().getOriginatingHearingId(), is(fixture.hearingId()));
+            assertThat(fixture.history().cloned(fixture.applicationId(0), fixture.offenceId(0, 0)).orElseThrow()
+                    .getIndicatedPlea().getIndicatedPleaValue(), is(IndicatedPleaValue.INDICATED_GUILTY));
+        }
+
+        @Test
+        void grantAmendedToRefusalRestoresTheClonedIndicatedGuiltyAndItsConvictionDate() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
+                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.enterIndicatedPlea(0, 0, IndicatedPleaValue.INDICATED_NOT_GUILTY);
+            final UUID grantLineId = randomUUID();
+            fixture.share(singletonList(fixture.applicationResult(0, G, grantLineId, false, null)));
+
+            final List<Object> events = fixture.share(amendGrantToRefusal(fixture, grantLineId));
+
+            final Offence restored = fixture.sharedApplicationOffence(resultsShared(events), 0, 0);
+            assertClonedIndicatedGuiltyPresent(fixture, restored);
+            final List<JsonNode> adjusted = clonedValuesAdjusted(events);
+            assertThat(adjusted, hasSize(1));
+            assertThat(adjusted.get(0).path("adjustment").asText(), is("RESTORED"));
+            assertThat(changedFields(offenceEntry(adjusted.get(0), fixture.offenceId(0, 0))), containsInAnyOrder("indicatedPlea", "convictionDate"));
+
+            for (final ClonedValuesFixture aggregate : List.of(fixture, fixture.replayed())) {
+                assertClonedIndicatedGuiltyPresent(aggregate, aggregate.aggregateApplicationOffence(0, 0));
+                assertThat(aggregate.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.of(restored)));
+                assertThat(aggregate.history().entered(aggregate.applicationId(0), aggregate.offenceId(0, 0)),
+                        is(aggregate.history().cloned(aggregate.applicationId(0), aggregate.offenceId(0, 0))));
+            }
+        }
+
+        @Test
+        void hearingExtendedWithTheClonedIndicatedGuiltyAfterASharedGrantReappliesTheClear() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
+                    .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+            fixture.share(singletonList(fixture.applicationResult(0, G)));
+
+            final List<JsonNode> adjusted = clonedValuesAdjusted(fixture.extendWithApplication(0));
+
+            assertThat(adjusted, hasSize(1));
+            assertThat(changedFields(offenceEntry(adjusted.get(0), fixture.offenceId(0, 0))), containsInAnyOrder("indicatedPlea", "convictionDate"));
+            assertThat(fixture.aggregateApplicationOffence(0, 0).getIndicatedPlea(), is(nullValue()));
+            assertThat(fixture.aggregateCurrentValues(0, 0), is(ApplicationOffenceValues.NONE));
+        }
+
+        @Test
+        void reopenIsNotAdjustedAtShare() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
+                    .withApplication(ClonedValuesFixture.REOPEN, SubjectType.INDIVIDUAL, 1).initiate();
+
+            final List<Object> events = fixture.share(singletonList(fixture.applicationResult(0, G)));
+
+            assertThat(clonedValuesAdjusted(events), is(empty()));
+            assertClonedIndicatedGuiltyPresent(fixture, fixture.sharedApplicationOffence(resultsShared(events), 0, 0));
+        }
+
+        private void assertClonedIndicatedGuiltyPresent(final ClonedValuesFixture fixture, final Offence offence) {
+            assertThat(offence.getIndicatedPlea().getIndicatedPleaValue(), is(IndicatedPleaValue.INDICATED_GUILTY));
+            assertThat(offence.getIndicatedPlea().getOriginatingHearingId(), is(fixture.originatingHearingId()));
+            assertThat(offence.getConvictionDate(), is(fixture.originalConvictionDate()));
+            assertThat(pleaAndVerdictFieldsPresent(offence), contains("indicatedPlea"));
+        }
+
+        private List<String> pleaAndVerdictFieldsPresent(final Offence offence) {
+            final List<String> present = new ArrayList<>();
+            if (offence.getPlea() != null) {
+                present.add("plea");
+            }
+            if (offence.getIndicatedPlea() != null) {
+                present.add("indicatedPlea");
+            }
+            if (offence.getVerdict() != null) {
+                present.add("verdict");
+            }
+            return present;
+        }
+    }
+
     @Nested
     class Guards {
 
@@ -498,7 +635,7 @@ class ApplicationClonedValuesShareTest {
     /** The fields whose value differs between the entry's previous and adjusted values. */
     private static List<String> changedFields(final JsonNode entry) {
         final List<String> fields = new ArrayList<>();
-        for (final String field : List.of("plea", "verdict", "convictionDate")) {
+        for (final String field : List.of("plea", "indicatedPlea", "verdict", "convictionDate")) {
             if (!entry.path("previous").path(field).equals(entry.path("adjusted").path(field))) {
                 fields.add(field);
             }

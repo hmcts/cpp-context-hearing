@@ -164,7 +164,7 @@ public class ResultsSharedDelegate implements Serializable {
     }
 
     /**
-     * Each listed application offence takes its adjusted plea, verdict and conviction date, in the
+     * Each listed application offence takes its adjusted plea, indicated plea, verdict and conviction date, in the
      * aggregate's maps and on the hearing's application offences. A restore also discards the values the
      * adviser entered: they are reset to the cloned values.
      */
@@ -183,6 +183,7 @@ public class ResultsSharedDelegate implements Serializable {
 
     private void setApplicationOffenceValues(final UUID applicationId, final UUID offenceId, final ApplicationOffenceValues values) {
         putOrRemove(this.momento.getPleas(), offenceId, values.getPlea());
+        putOrRemove(this.momento.getIndicatedPlea(), offenceId, values.getIndicatedPlea());
         putOrRemove(this.momento.getVerdicts(), offenceId, values.getVerdict());
         putOrRemove(this.momento.getConvictionDates(), offenceId, values.getConvictionDate());
 
@@ -192,6 +193,7 @@ public class ResultsSharedDelegate implements Serializable {
                 .filter(offence -> offence.getId().equals(offenceId))
                 .forEach(offence -> {
                     offence.setPlea(values.getPlea());
+                    offence.setIndicatedPlea(values.getIndicatedPlea());
                     offence.setVerdict(values.getVerdict());
                     offence.setConvictionDate(values.getConvictionDate());
                 });

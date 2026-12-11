@@ -15,6 +15,13 @@
           "pleaDate": "2025-01-10",
           "pleaValue": "GUILTY"
         },
+        "indicatedPlea": {
+          "offenceId": "9d1e6b7a-2c4f-4e8b-8a3d-5f6c7b8a9e01",
+          "originatingHearingId": "3b2a1c0d-9e8f-4a7b-b6c5-d4e3f2a1b0c9",
+          "indicatedPleaDate": "2025-01-10",
+          "indicatedPleaValue": "INDICATED_GUILTY",
+          "source": "IN_COURT"
+        },
         "verdict": {
           "offenceId": "9d1e6b7a-2c4f-4e8b-8a3d-5f6c7b8a9e01",
           "originatingHearingId": "3b2a1c0d-9e8f-4a7b-b6c5-d4e3f2a1b0c9",

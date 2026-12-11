@@ -14,6 +14,7 @@ import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtOrder;
 import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.HearingLanguage;
+import uk.gov.justice.core.courts.IndicatedPlea;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.PleaModel;
@@ -322,11 +323,12 @@ public class HearingJPAMapper {
     }
 
     /**
-     * Sets the plea, verdict and conviction date of one offence of one court application; a null
+     * Sets the plea, indicated plea, verdict and conviction date of one offence of one court application; a null
      * value clears the field (hearing.events.application-cloned-values-adjusted).
      */
     public String updateOffenceValuesInCourtApplication(final String courtApplicationsJson, final UUID courtApplicationId, final UUID offenceId,
-                                                        final Plea plea, final Verdict verdict, final LocalDate convictionDate) {
+                                                        final Plea plea, final IndicatedPlea indicatedPlea, final Verdict verdict,
+                                                        final LocalDate convictionDate) {
         final List<CourtApplication> courtApplications = courtApplicationsSerializer.courtApplications(courtApplicationsJson);
         if (courtApplications == null) {
             return courtApplicationsJson;
@@ -340,6 +342,7 @@ public class HearingJPAMapper {
                                                         .map(offence -> !offence.getId().equals(offenceId) ? offence :
                                                                 Offence.offence().withValuesFrom(offence)
                                                                         .withPlea(plea)
+                                                                        .withIndicatedPlea(indicatedPlea)
                                                                         .withVerdict(verdict)
                                                                         .withConvictionDate(convictionDate)
                                                                         .build())
