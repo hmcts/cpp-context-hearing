@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.hearing.command.handler;
 
+import static java.util.Comparator.naturalOrder;
 import static java.util.UUID.randomUUID;
 import static org.codehaus.groovy.runtime.InvokerHelper.asList;
 import static org.hamcrest.CoreMatchers.is;
@@ -60,6 +61,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
@@ -510,7 +512,7 @@ public class UpdatePleaCommandHandlerTest {
             apply(new HearingInitiated(hearing.getHearing()));
         }};
 
-        final LocalDate pleaDate = PAST_LOCAL_DATE.next();
+        final LocalDate pleaDate = pleaDateBefore(hearing);
 
         when(this.eventSource.getStreamById(hearing.getHearingId())).thenReturn(this.hearingAggregateEventStream);
 
@@ -538,6 +540,19 @@ public class UpdatePleaCommandHandlerTest {
                 .with(IndicatedPlea::getIndicatedPleaValue, is(INDICATED_GUILTY))
                 .with(IndicatedPlea::getIndicatedPleaDate, is(pleaDate)));
 
+    }
+
+    /**
+     * The aggregate ignores an inherited or indicated plea dated after every hearing day, and the template sitting
+     * day is a random past date, so the plea date is taken from the earliest sitting day.
+     */
+    private static LocalDate pleaDateBefore(final InitiateHearingCommandHelper... hearings) {
+        return Stream.of(hearings)
+                .flatMap(hearingHelper -> hearingHelper.getHearing().getHearingDays().stream())
+                .map(hearingDay -> hearingDay.getSittingDay().toLocalDate())
+                .min(naturalOrder())
+                .orElseThrow()
+                .minusDays(1);
     }
 
     private Plea getPlea(final LocalDate pleaDate, final String pleaValue, final DelegatedPowers delegatedPowers) {
@@ -605,7 +620,7 @@ public class UpdatePleaCommandHandlerTest {
         final InitiateHearingCommandHelper hearingHelper = h(standardInitiateHearingTemplate());
         final UUID hearingId = hearingHelper.getHearingId();
         final UUID offenceId = hearingHelper.getFirstOffenceForFirstDefendantForFirstCase().getId();
-        final LocalDate pleaDate = PAST_LOCAL_DATE.next();
+        final LocalDate pleaDate = pleaDateBefore(hearingHelper);
 
         final UpdateInheritedPleaCommand command = new UpdateInheritedPleaCommand();
         command.setHearingIds(asList(hearingId));
@@ -652,7 +667,7 @@ public class UpdatePleaCommandHandlerTest {
         command.setPlea(Plea.plea()
                 .withOffenceId(offenceId)
                 .withPleaValue(NOT_GUILTY)
-                .withPleaDate(PAST_LOCAL_DATE.next())
+                .withPleaDate(pleaDateBefore(hearingHelper))
                 .withOriginatingHearingId(randomUUID())
                 .build());
 
@@ -690,7 +705,7 @@ public class UpdatePleaCommandHandlerTest {
         command.setPlea(Plea.plea()
                 .withOffenceId(offenceId)
                 .withPleaValue(NOT_GUILTY)
-                .withPleaDate(PAST_LOCAL_DATE.next())
+                .withPleaDate(pleaDateBefore(hearingHelper))
                 .withOriginatingHearingId(randomUUID())
                 .build());
 
@@ -722,7 +737,7 @@ public class UpdatePleaCommandHandlerTest {
         final UUID offenceId = firstHearingHelper.getFirstOffenceForFirstDefendantForFirstCase().getId();
         secondHearingHelper.getFirstOffenceForFirstDefendantForFirstCase().setId(offenceId);
 
-        final LocalDate pleaDate = PAST_LOCAL_DATE.next();
+        final LocalDate pleaDate = pleaDateBefore(firstHearingHelper, secondHearingHelper);
         final UpdateInheritedPleaCommand command = new UpdateInheritedPleaCommand();
         command.setHearingIds(Lists.newArrayList(firstHearingId, secondHearingId));
         command.setPlea(Plea.plea()

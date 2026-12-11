@@ -4,7 +4,7 @@ import static com.google.common.io.Resources.getResource;
 import static java.nio.charset.Charset.defaultCharset;
 import static java.util.Arrays.asList;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,7 +36,9 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.messaging.Metadata;
 import uk.gov.moj.cpp.hearing.domain.aggregate.HearingAggregate;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingAggregateMomento;
+import uk.gov.moj.cpp.hearing.domain.event.CounselCheckInRecorded;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselAdded;
+import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselChangeIgnored;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselRemoved;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.HearingInitiated;
@@ -64,7 +66,9 @@ public class AddDefenceCounselCommandHandlerTest {
     private final Enveloper enveloper = createEnveloperWithEvents(
             DefenceCounselAdded.class,
             DefenceCounselRemoved.class,
-            DefenceCounselUpdated.class
+            DefenceCounselUpdated.class,
+            DefenceCounselChangeIgnored.class,
+            CounselCheckInRecorded.class
     );
     @InjectMocks
     private AddDefenceCounselCommandHandler defenceCounselCommandHandler;
@@ -262,7 +266,7 @@ public class AddDefenceCounselCommandHandlerTest {
     }
 
     @Test
-    public void shouldNotRaiseEventAddDefenceCounsel_WhenDefendantIsNotOnHearing() throws EventStreamException, IOException {
+    public void shouldRaiseChangeIgnored_WhenDefendantIsNotOnHearing() throws EventStreamException, IOException {
         UUID hearingId = UUID.randomUUID();
         UUID caseId = UUID.randomUUID();
         UUID defendantId1 = UUID.randomUUID();
@@ -295,7 +299,8 @@ public class AddDefenceCounselCommandHandlerTest {
                 .thenReturn(hearingAggregate);
 
         defenceCounselCommandHandler.addDefenceCounsel(envelope);
-        final List<Object> events = verifyAppendAndGetArgumentFrom(hearingEventStream).collect(Collectors.toList());
-        assertThat(events, empty());
+        final List<JsonEnvelope> events = verifyAppendAndGetArgumentFrom(hearingEventStream).collect(Collectors.toList());
+        assertThat(events, hasSize(1));
+        assertEquals("hearing.defence-counsel-change-ignored", events.get(0).metadata().name());
     }
 }

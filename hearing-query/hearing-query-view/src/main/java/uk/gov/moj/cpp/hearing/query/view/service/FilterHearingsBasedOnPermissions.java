@@ -75,6 +75,8 @@ public class FilterHearingsBasedOnPermissions {
         hearing.setJurisdictionType(originalHearing.getJurisdictionType());
         hearing.setProsecutionCases(prosecutionCaseSet);
         hearing.setProsecutionCounsels(originalHearing.getProsecutionCounsels());
+        hearing.setApplicantCounsels(originalHearing.getApplicantCounsels());
+        hearing.setRespondentCounsels(originalHearing.getRespondentCounsels());
         hearing.setHearingInterpreterIntermediaries(originalHearing.getHearingInterpreterIntermediaries());
         hearing.setReportingRestrictionReason(originalHearing.getReportingRestrictionReason());
         hearing.setHearingType(originalHearing.getHearingType());
@@ -104,6 +106,8 @@ public class FilterHearingsBasedOnPermissions {
         hearing.setJurisdictionType(originalHearing.getJurisdictionType());
         hearing.setHearingApplications(hearingApplicationSet);
         hearing.setProsecutionCounsels(originalHearing.getProsecutionCounsels());
+        hearing.setApplicantCounsels(originalHearing.getApplicantCounsels());
+        hearing.setRespondentCounsels(originalHearing.getRespondentCounsels());
         hearing.setHearingInterpreterIntermediaries(originalHearing.getHearingInterpreterIntermediaries());
         hearing.setReportingRestrictionReason(originalHearing.getReportingRestrictionReason());
         hearing.setHearingType(originalHearing.getHearingType());

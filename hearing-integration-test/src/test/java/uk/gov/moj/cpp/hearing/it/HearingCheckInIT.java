@@ -6,17 +6,27 @@ import static com.jayway.jsonpath.matchers.JsonPathMatchers.withJsonPath;
 import static uk.gov.justice.services.test.utils.core.random.RandomGenerator.PAST_ZONED_DATE_TIME;
 import static uk.gov.moj.cpp.hearing.it.Queries.pollForHearing;
 import static uk.gov.moj.cpp.hearing.it.UseCases.addDefenceCounsel;
+import static uk.gov.moj.cpp.hearing.it.UseCases.addProsecutionCounsel;
 import static uk.gov.moj.cpp.hearing.it.UseCases.asDefault;
 import static uk.gov.moj.cpp.hearing.it.UseCases.logEvent;
+import static uk.gov.moj.cpp.hearing.it.UseCases.removeApplicantCounsel;
+import static uk.gov.moj.cpp.hearing.it.UseCases.removeRespondentCounsel;
+import static uk.gov.moj.cpp.hearing.it.UseCases.updateApplicantCounsel;
+import static uk.gov.moj.cpp.hearing.it.UseCases.updateRespondentCounsel;
 import static uk.gov.moj.cpp.hearing.it.Utilities.listenFor;
 import static uk.gov.moj.cpp.hearing.steps.HearingEventStepDefinitions.RECORDED_LABEL_END_HEARING;
 import static uk.gov.moj.cpp.hearing.steps.HearingEventStepDefinitions.findEventDefinitionWithActionLabel;
 import static uk.gov.moj.cpp.hearing.steps.HearingStepDefinitions.givenAUserHasLoggedInAsADefenceCounsel;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.AddDefenceCounselCommandTemplates.addDefenceCounselCommandTemplate;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.AddProsecutionCounselCommandTemplates.addProsecutionCounselCommandTemplateWithCases;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.UpdateApplicantCounselCommandTemplates.updateApplicantCounselCommandTemplate;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.UpdateRespondentCounselCommandTemplates.updateRespondentCounselCommandTemplate;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
@@ -46,6 +56,10 @@ import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.setupAsMagistrateUs
 import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.stubUsersAndGroupsUserRoles;
 
 import uk.gov.justice.core.courts.DefenceCounsel;
+import uk.gov.justice.core.courts.ApplicantCounsel;
+import uk.gov.justice.core.courts.Organisation;
+import uk.gov.justice.core.courts.ProsecutingAuthority;
+import uk.gov.justice.core.courts.RespondentCounsel;
 import uk.gov.justice.core.courts.DefendantCase;
 import uk.gov.justice.core.courts.MasterDefendant;
 import uk.gov.moj.cpp.hearing.domain.HearingEventDefinition;
@@ -63,6 +77,9 @@ import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.InitiationCode;
 import uk.gov.justice.core.courts.Jurisdiction;
 import uk.gov.justice.core.courts.OffenceActiveOrder;
+import uk.gov.justice.hearing.courts.AddProsecutionCounsel;
+import uk.gov.justice.hearing.courts.RemoveApplicantCounsel;
+import uk.gov.justice.hearing.courts.RemoveRespondentCounsel;
 import uk.gov.justice.hearing.courts.GetHearings;
 import uk.gov.justice.hearing.courts.HearingSummaries;
 import uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand;
@@ -421,8 +438,9 @@ class HearingCheckInIT extends AbstractIT {
                 .build();
     }
 
+    // CAD-2010: the defendant is the application subject, so the defence advocate becomes respondent counsel
     @Test
-    void shouldCheckInDefenceCounselToApplicationHearingOnInactiveCase() {
+    void shouldCheckInDefenceCounselAsRespondentCounselToApplicationHearingOnInactiveCase() {
         final UUID userId = randomUUID();
         givenAUserHasLoggedInAsADefenceCounsel(userId);
         stubUsersAndGroupsUserRoles(userId);
@@ -430,21 +448,82 @@ class HearingCheckInIT extends AbstractIT {
         final UUID hearingId = randomUUID();
         final UUID inactiveCaseId = randomUUID();
         final UUID defendantId = randomUUID();
-        initiateHearing(getRequestSpec(), createHearingWithApplicationOnlyForDefendant(hearingId, randomUUID(), randomUUID(),
-                inactiveCaseId, defendantId, INACTIVE_CASE_URN));
+        final InitiateHearingCommand initiateHearingCommand = initiateHearing(getRequestSpec(), createHearingWithApplicationOnlyForDefendant(hearingId,
+                randomUUID(), randomUUID(), inactiveCaseId, defendantId, INACTIVE_CASE_URN));
+        final UUID subjectId = initiateHearingCommand.getHearing().getCourtApplications().get(0).getSubject().getId();
 
         final DefenceCounsel defenceCounsel = defenceCounselFor(defendantId);
-        try (EventListener defenceCounselAdded = listenFor("public.hearing.defence-counsel-added")
-                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
+        final JsonPath checkInRecorded;
+        try (EventListener respondentCounselAdded = listenFor("public.hearing.respondent-counsel-added")
+                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))));
+             EventListener counselCheckInRecorded = listenFor("public.hearing.counsel-check-in-recorded")
+                     .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
 
             addDefenceCounsel(getRequestSpec(), hearingId, addDefenceCounselCommandTemplate(hearingId, defenceCounsel));
 
-            defenceCounselAdded.waitFor();
+            respondentCounselAdded.waitFor();
+            checkInRecorded = counselCheckInRecorded.waitFor();
         }
 
+        assertThat(checkInRecorded.getString("requestedAs"), is("DEFENCE"));
+        assertThat(checkInRecorded.getString("outcomes[0].recordedAs"), is("RESPONDENT"));
+        assertThat(checkInRecorded.getString("outcomes[0].result"), is("ADDED"));
         pollForHearing(hearingId.toString(),
-                withJsonPath("$.hearing.defenceCounsels.[0].id", is(defenceCounsel.getId().toString())),
-                withJsonPath("$.hearing.defenceCounsels.[0].defendants.[0]", is(defendantId.toString())));
+                withJsonPath("$.hearing.respondentCounsels.[0].id", is(defenceCounsel.getId().toString())),
+                withJsonPath("$.hearing.respondentCounsels.[0].respondents.[0]", is(subjectId.toString())));
+    }
+
+    // CAD-2010: the prosecution advocate takes the side opposite the defendant, here the applicant
+    @Test
+    void shouldCheckInProsecutionCounselAsApplicantCounselToApplicationHearingOnInactiveCase() {
+        final UUID userId = randomUUID();
+        givenAUserHasLoggedInAsADefenceCounsel(userId);
+        stubUsersAndGroupsUserRoles(userId);
+
+        final UUID hearingId = randomUUID();
+        final UUID inactiveCaseId = randomUUID();
+        final InitiateHearingCommand initiateHearingCommand = initiateHearing(getRequestSpec(), createHearingWithApplicationOnlyForDefendant(hearingId,
+                randomUUID(), randomUUID(), inactiveCaseId, randomUUID(), INACTIVE_CASE_URN));
+        final UUID applicantId = initiateHearingCommand.getHearing().getCourtApplications().get(0).getApplicant().getId();
+
+        final AddProsecutionCounsel addProsecutionCounsel = addProsecutionCounselCommandTemplateWithCases(hearingId, singletonList(inactiveCaseId));
+        final JsonPath checkInRecorded;
+        try (EventListener counselCheckInRecorded = listenFor("public.hearing.counsel-check-in-recorded")
+                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
+
+            addProsecutionCounsel(getRequestSpec(), hearingId, addProsecutionCounsel);
+
+            checkInRecorded = counselCheckInRecorded.waitFor();
+        }
+
+        assertThat(checkInRecorded.getString("requestedAs"), is("PROSECUTION"));
+        assertThat(checkInRecorded.getString("outcomes[0].recordedAs"), is("APPLICANT"));
+        pollForHearing(hearingId.toString(),
+                withJsonPath("$.hearing.applicantCounsels.[0].id", is(addProsecutionCounsel.getProsecutionCounsel().getId().toString())),
+                withJsonPath("$.hearing.applicantCounsels.[0].applicants.[0]", is(applicantId.toString())));
+    }
+
+    // CAD-2010 §5.5: a defendant not on the hearing now fails the check-in instead of leaving it waiting
+    @Test
+    void shouldReportFailureWhenDefenceCounselChecksInForDefendantNotOnApplicationHearing() {
+        final UUID userId = randomUUID();
+        givenAUserHasLoggedInAsADefenceCounsel(userId);
+        stubUsersAndGroupsUserRoles(userId);
+
+        final UUID hearingId = randomUUID();
+        initiateHearing(getRequestSpec(), createHearingWithApplicationOnlyForDefendant(hearingId,
+                randomUUID(), randomUUID(), randomUUID(), randomUUID(), INACTIVE_CASE_URN));
+
+        final JsonPath changeIgnored;
+        try (EventListener defenceCounselChangeIgnored = listenFor("public.hearing.defence-counsel-change-ignored")
+                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
+
+            addDefenceCounsel(getRequestSpec(), hearingId, addDefenceCounselCommandTemplate(hearingId, defenceCounselFor(randomUUID())));
+
+            changeIgnored = defenceCounselChangeIgnored.waitFor();
+        }
+
+        assertThat(changeIgnored.getString("caseURN"), is(APPLICATION_REFERENCE));
     }
 
     @Test
@@ -473,6 +552,399 @@ class HearingCheckInIT extends AbstractIT {
 
         // an application-only hearing is referenced by its application reference, as in the hearing event log
         assertThat(changeIgnored.getString("caseURN"), is(APPLICATION_REFERENCE));
+    }
+
+    // ── CAD-2010 test matrix (CAD-1599.xlsx): the defence advocate takes the side of the party holding the
+    //    defendant, the prosecution advocate the other side; the hearing never holds the linked case ─────────
+
+    @Test
+    void statDec_shouldCheckInDefenceAsApplicantAndProsecutionAsRespondent() {
+        final ApplicationParties parties = new ApplicationParties(prosecutorParty());
+        final CourtApplication application = matrixApplication(parties.defendant, parties.otherSide, parties,
+                OffenceActiveOrder.OFFENCE, false, "INACTIVE");
+
+        assertCheckInRecordsApplicationParties(application, parties, APPLICANT);
+    }
+
+    @Test
+    void appeal_shouldCheckInDefenceAsAppellantAndProsecutionAsRespondent() {
+        final ApplicationParties parties = new ApplicationParties(prosecutorParty());
+        final CourtApplication application = matrixApplication(parties.defendant, parties.otherSide, parties,
+                OffenceActiveOrder.OFFENCE, true, "INACTIVE");
+
+        assertCheckInRecordsApplicationParties(application, parties, APPLICANT);
+    }
+
+    @Test
+    void reopeningByProsecution_shouldCheckInDefenceAsRespondentAndProsecutionAsApplicant() {
+        final ApplicationParties parties = new ApplicationParties(prosecutorParty());
+        final CourtApplication application = matrixApplication(parties.otherSide, parties.defendant, parties,
+                OffenceActiveOrder.OFFENCE, false, "INACTIVE");
+
+        assertCheckInRecordsApplicationParties(application, parties, RESPONDENT);
+    }
+
+    @Test
+    void breach_shouldCheckInDefenceAsRespondentAndProsecutionAsTheApplicantWhoeverItIs() {
+        final ApplicationParties parties = new ApplicationParties(organisationParty("Probation"));
+        final CourtApplication application = courtOrderMatrixApplication(parties);
+
+        assertCheckInRecordsApplicationParties(application, parties, RESPONDENT);
+    }
+
+    @Test
+    void poca_shouldCheckInDefenceAsRespondentAndProsecutionAsApplicant() {
+        final ApplicationParties parties = new ApplicationParties(prosecutorParty());
+        final CourtApplication application = courtOrderMatrixApplication(parties);
+
+        assertCheckInRecordsApplicationParties(application, parties, RESPONDENT);
+    }
+
+    // D13: an NA application on an ACTIVE case that progression left off the hearing follows the general rule
+    @Test
+    void notApplicableApplicationOnActiveCaseLeftOffTheHearing_shouldCheckInAsApplicationParties() {
+        final ApplicationParties parties = new ApplicationParties(prosecutorParty());
+        final CourtApplication application = matrixApplication(parties.otherSide, parties.defendant, parties,
+                OffenceActiveOrder.NOT_APPLICABLE, false, "ACTIVE");
+        final CourtApplication withoutListedOffences = CourtApplication.courtApplication()
+                .withValuesFrom(application)
+                .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
+                        .withValuesFrom(application.getCourtApplicationCases().get(0))
+                        .withOffences(null)
+                        .build()))
+                .build();
+
+        assertCheckInRecordsApplicationParties(withoutListedOffences, parties, RESPONDENT);
+    }
+
+    // CAD-1599: child applications are included; one check-in records the defendant's role in each application
+    @Test
+    void childApplication_shouldCheckInTheRoleOfTheDefendantInEachApplication() {
+        final UUID userId = randomUUID();
+        givenAUserHasLoggedInAsADefenceCounsel(userId);
+        stubUsersAndGroupsUserRoles(userId);
+
+        final ApplicationParties parentParties = new ApplicationParties(prosecutorParty());
+        final ApplicationParties childParties = new ApplicationParties(organisationParty("Probation"), parentParties.caseId, parentParties.defendantId);
+        final CourtApplication parent = matrixApplication(parentParties.defendant, parentParties.otherSide, parentParties,
+                OffenceActiveOrder.OFFENCE, false, "INACTIVE");
+        final CourtApplication child = CourtApplication.courtApplication()
+                .withValuesFrom(courtOrderMatrixApplication(childParties))
+                .withParentApplicationId(parent.getId())
+                .build();
+        final UUID hearingId = randomUUID();
+        initiateHearing(getRequestSpec(), createHearingWithApplications(hearingId, asList(parent, child)));
+
+        final DefenceCounsel defenceCounsel = defenceCounselFor(parentParties.defendantId);
+        final JsonPath defence = checkIn(hearingId, defenceCounsel.getId(),
+                () -> addDefenceCounsel(getRequestSpec(), hearingId, addDefenceCounselCommandTemplate(hearingId, defenceCounsel)));
+        final AddProsecutionCounsel addProsecutionCounsel = addProsecutionCounselCommandTemplateWithCases(hearingId, singletonList(parentParties.caseId));
+        final UUID prosecutionCounselId = addProsecutionCounsel.getProsecutionCounsel().getId();
+        final JsonPath prosecution = checkIn(hearingId, prosecutionCounselId,
+                () -> addProsecutionCounsel(getRequestSpec(), hearingId, addProsecutionCounsel));
+
+        assertThat(defence.getList("outcomes.recordedAs"), containsInAnyOrder(APPLICANT, RESPONDENT));
+        assertThat(prosecution.getList("outcomes.recordedAs"), containsInAnyOrder(APPLICANT, RESPONDENT));
+        pollForHearing(hearingId.toString(),
+                withJsonPath(partiesOf(APPLICANT, defenceCounsel.getId()), hasItem(parentParties.defendant.getId().toString())),
+                withJsonPath(partiesOf(RESPONDENT, defenceCounsel.getId()), hasItem(childParties.defendant.getId().toString())),
+                withJsonPath(partiesOf(RESPONDENT, prosecutionCounselId), hasItem(parentParties.otherSide.getId().toString())),
+                withJsonPath(partiesOf(APPLICANT, prosecutionCounselId), hasItem(childParties.otherSide.getId().toString())));
+    }
+
+    // AC6 / AC7: the case is on the hearing, so check-in still records defence and prosecution counsel
+    @Test
+    void activeCaseOffenceApplication_shouldCheckInDefenceAndProsecutionCounsel() {
+        assertCheckInKeepsDefenceAndProsecutionCounsel(OffenceActiveOrder.OFFENCE);
+    }
+
+    @Test
+    void activeCaseNotApplicableApplication_shouldCheckInDefenceAndProsecutionCounsel() {
+        assertCheckInKeepsDefenceAndProsecutionCounsel(OffenceActiveOrder.NOT_APPLICABLE);
+    }
+
+    // CAD-2010: applicant and respondent counsel changes are now public, and their payloads pass the public schemas
+    @Test
+    void shouldPublishApplicantAndRespondentCounselUpdatesAndRemovals() {
+        final ApplicationParties parties = new ApplicationParties(prosecutorParty());
+        final CourtApplication application = matrixApplication(parties.otherSide, parties.defendant, parties,
+                OffenceActiveOrder.OFFENCE, false, "INACTIVE");
+        final CheckedIn checkedIn = checkInBothAdvocates(application, parties);
+        final UUID hearingId = checkedIn.hearingId;
+
+        final RespondentCounsel respondentCounsel = RespondentCounsel.respondentCounsel()
+                .withId(checkedIn.defenceCounselId)
+                .withTitle("Ms")
+                .withFirstName("Updated")
+                .withLastName("Respondent")
+                .withStatus("Defence")
+                .withRespondents(singletonList(parties.defendant.getId()))
+                .withAttendanceDays(singletonList(now()))
+                .build();
+        final ApplicantCounsel applicantCounsel = ApplicantCounsel.applicantCounsel()
+                .withId(checkedIn.prosecutionCounselId)
+                .withTitle("Mr")
+                .withFirstName("Updated")
+                .withLastName("Applicant")
+                .withStatus("Prosecution")
+                .withApplicants(singletonList(parties.otherSide.getId()))
+                .withAttendanceDays(singletonList(now()))
+                .build();
+
+        try (EventListener respondentUpdated = listenFor("public.hearing.respondent-counsel-updated")
+                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))));
+             EventListener applicantUpdated = listenFor("public.hearing.applicant-counsel-updated")
+                     .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
+
+            updateRespondentCounsel(getRequestSpec(), hearingId, updateRespondentCounselCommandTemplate(hearingId, respondentCounsel));
+            updateApplicantCounsel(getRequestSpec(), hearingId, updateApplicantCounselCommandTemplate(hearingId, applicantCounsel));
+
+            assertThat(respondentUpdated.waitFor().getString("respondentCounsel.firstName"), is("Updated"));
+            assertThat(applicantUpdated.waitFor().getString("applicantCounsel.firstName"), is("Updated"));
+        }
+
+        try (EventListener respondentRemoved = listenFor("public.hearing.respondent-counsel-removed")
+                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))));
+             EventListener applicantRemoved = listenFor("public.hearing.applicant-counsel-removed")
+                     .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
+
+            removeRespondentCounsel(getRequestSpec(), hearingId, new RemoveRespondentCounsel(hearingId, checkedIn.defenceCounselId));
+            removeApplicantCounsel(getRequestSpec(), hearingId, new RemoveApplicantCounsel(hearingId, checkedIn.prosecutionCounselId));
+
+            respondentRemoved.waitFor();
+            applicantRemoved.waitFor();
+        }
+    }
+
+    private static final String APPLICANT = "APPLICANT";
+    private static final String RESPONDENT = "RESPONDENT";
+
+    /**
+     * The parties of one application: the defendant (and the subject holding the same defendant, as progression
+     * sends it) on the case, and the party on the other side.
+     */
+    private static final class ApplicationParties {
+        private final UUID caseId;
+        private final UUID defendantId;
+        private final CourtApplicationParty defendant;
+        private final CourtApplicationParty subject;
+        private final CourtApplicationParty otherSide;
+
+        private ApplicationParties(final CourtApplicationParty otherSide) {
+            this(otherSide, randomUUID(), randomUUID());
+        }
+
+        private ApplicationParties(final CourtApplicationParty otherSide, final UUID caseId, final UUID defendantId) {
+            this.caseId = caseId;
+            this.defendantId = defendantId;
+            this.defendant = defendantParty(caseId, defendantId);
+            this.subject = defendantParty(caseId, defendantId);
+            this.otherSide = otherSide;
+        }
+    }
+
+    private record CheckedIn(UUID hearingId, UUID defenceCounselId, JsonPath defence, UUID prosecutionCounselId, JsonPath prosecution) {
+    }
+
+    private void assertCheckInRecordsApplicationParties(final CourtApplication application, final ApplicationParties parties,
+                                                        final String defenceSide) {
+        final String prosecutionSide = APPLICANT.equals(defenceSide) ? RESPONDENT : APPLICANT;
+
+        final CheckedIn checkedIn = checkInBothAdvocates(application, parties);
+
+        assertThat(checkedIn.defence.getString("requestedAs"), is("DEFENCE"));
+        assertThat(checkedIn.defence.getList("outcomes"), hasSize(1));
+        assertThat(checkedIn.defence.getString("outcomes[0].recordedAs"), is(defenceSide));
+        assertThat(checkedIn.defence.getString("outcomes[0].result"), is("ADDED"));
+        assertThat(checkedIn.prosecution.getString("requestedAs"), is("PROSECUTION"));
+        assertThat(checkedIn.prosecution.getList("outcomes"), hasSize(1));
+        assertThat(checkedIn.prosecution.getString("outcomes[0].recordedAs"), is(prosecutionSide));
+        assertThat(checkedIn.prosecution.getString("outcomes[0].result"), is("ADDED"));
+        pollForHearing(checkedIn.hearingId.toString(),
+                withJsonPath(partiesOf(defenceSide, checkedIn.defenceCounselId), is(singletonList(parties.defendant.getId().toString()))),
+                withJsonPath(partiesOf(prosecutionSide, checkedIn.prosecutionCounselId), is(singletonList(parties.otherSide.getId().toString()))));
+    }
+
+    private CheckedIn checkInBothAdvocates(final CourtApplication application, final ApplicationParties parties) {
+        final UUID userId = randomUUID();
+        givenAUserHasLoggedInAsADefenceCounsel(userId);
+        stubUsersAndGroupsUserRoles(userId);
+
+        final UUID hearingId = randomUUID();
+        initiateHearing(getRequestSpec(), createHearingWithApplications(hearingId, singletonList(application)));
+
+        final DefenceCounsel defenceCounsel = defenceCounselFor(parties.defendantId);
+        final JsonPath defence = checkIn(hearingId, defenceCounsel.getId(),
+                () -> addDefenceCounsel(getRequestSpec(), hearingId, addDefenceCounselCommandTemplate(hearingId, defenceCounsel)));
+
+        final AddProsecutionCounsel addProsecutionCounsel = addProsecutionCounselCommandTemplateWithCases(hearingId, singletonList(parties.caseId));
+        final UUID prosecutionCounselId = addProsecutionCounsel.getProsecutionCounsel().getId();
+        final JsonPath prosecution = checkIn(hearingId, prosecutionCounselId,
+                () -> addProsecutionCounsel(getRequestSpec(), hearingId, addProsecutionCounsel));
+
+        return new CheckedIn(hearingId, defenceCounsel.getId(), defence, prosecutionCounselId, prosecution);
+    }
+
+    private void assertCheckInKeepsDefenceAndProsecutionCounsel(final OffenceActiveOrder offenceActiveOrder) {
+        final UUID userId = randomUUID();
+        givenAUserHasLoggedInAsADefenceCounsel(userId);
+        stubUsersAndGroupsUserRoles(userId);
+
+        final UUID hearingId = randomUUID();
+        final UUID caseId = randomUUID();
+        final CourtApplication application = createCourtApplication(caseId, randomUUID());
+        final CourtApplication activeCaseApplication = CourtApplication.courtApplication()
+                .withValuesFrom(application)
+                .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
+                        .withValuesFrom(application.getCourtApplicationCases().get(0))
+                        .withCaseStatus("ACTIVE")
+                        .build()))
+                .withType(CourtApplicationType.courtApplicationType()
+                        .withValuesFrom(application.getType())
+                        .withOffenceActiveOrder(offenceActiveOrder)
+                        .build())
+                .build();
+        final InitiateHearingCommand command = initiateHearing(getRequestSpec(),
+                createHearingWithCase(hearingId, randomUUID(), randomUUID(), singletonList(activeCaseApplication), caseId, DEFENDANT_FIRST_NAME, ZonedDateTime.now()));
+        final UUID caseDefendantId = command.getHearing().getProsecutionCases().get(0).getDefendants().get(0).getId();
+
+        final DefenceCounsel defenceCounsel = defenceCounselFor(caseDefendantId);
+        final JsonPath defence;
+        try (EventListener defenceCounselAdded = listenFor("public.hearing.defence-counsel-added")
+                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
+            defence = checkIn(hearingId, defenceCounsel.getId(),
+                    () -> addDefenceCounsel(getRequestSpec(), hearingId, addDefenceCounselCommandTemplate(hearingId, defenceCounsel)));
+            defenceCounselAdded.waitFor();
+        }
+
+        final AddProsecutionCounsel addProsecutionCounsel = addProsecutionCounselCommandTemplateWithCases(hearingId, singletonList(caseId));
+        final JsonPath prosecution;
+        try (EventListener prosecutionCounselAdded = listenFor("public.hearing.prosecution-counsel-added")
+                .withFilter(isJson(withJsonPath("$.hearingId", is(hearingId.toString()))))) {
+            prosecution = checkIn(hearingId, addProsecutionCounsel.getProsecutionCounsel().getId(),
+                    () -> addProsecutionCounsel(getRequestSpec(), hearingId, addProsecutionCounsel));
+            prosecutionCounselAdded.waitFor();
+        }
+
+        assertThat(defence.getString("outcomes[0].recordedAs"), is("DEFENCE"));
+        assertThat(prosecution.getString("outcomes[0].recordedAs"), is("PROSECUTION"));
+        pollForHearing(hearingId.toString(),
+                withJsonPath("$.hearing.defenceCounsels.[0].id", is(defenceCounsel.getId().toString())),
+                withJsonPath("$.hearing.prosecutionCounsels.[0].id", is(addProsecutionCounsel.getProsecutionCounsel().getId().toString())));
+    }
+
+    /**
+     * Sends a check-in command and waits for the single completion event the check-in page waits for.
+     */
+    private static JsonPath checkIn(final UUID hearingId, final UUID counselId, final Runnable command) {
+        try (EventListener counselCheckInRecorded = listenFor("public.hearing.counsel-check-in-recorded")
+                .withFilter(isJson(allOf(
+                        withJsonPath("$.hearingId", is(hearingId.toString())),
+                        withJsonPath("$.counselId", is(counselId.toString())))))) {
+            command.run();
+            return counselCheckInRecorded.waitFor();
+        }
+    }
+
+    private static String partiesOf(final String side, final UUID counselId) {
+        return APPLICANT.equals(side)
+                ? "$.hearing.applicantCounsels[?(@.id == '" + counselId + "')].applicants[*]"
+                : "$.hearing.respondentCounsels[?(@.id == '" + counselId + "')].respondents[*]";
+    }
+
+    /**
+     * An application on {@code parties.caseId} whose case progression left off the hearing.
+     */
+    private CourtApplication matrixApplication(final CourtApplicationParty applicant, final CourtApplicationParty respondent,
+                                               final ApplicationParties parties, final OffenceActiveOrder offenceActiveOrder,
+                                               final boolean appeal, final String caseStatus) {
+        final CourtApplication application = createCourtApplication(parties.caseId, randomUUID());
+        return CourtApplication.courtApplication()
+                .withValuesFrom(application)
+                .withApplicationReference(APPLICATION_REFERENCE)
+                .withApplicant(applicant)
+                .withSubject(parties.subject)
+                .withRespondents(singletonList(respondent))
+                .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
+                        .withValuesFrom(application.getCourtApplicationCases().get(0))
+                        .withCaseStatus(caseStatus)
+                        .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
+                                .withProsecutionAuthorityId(randomUUID())
+                                .withProsecutionAuthorityCode(STRING.next())
+                                .withCaseURN(INACTIVE_CASE_URN)
+                                .build())
+                        .build()))
+                .withType(CourtApplicationType.courtApplicationType()
+                        .withValuesFrom(application.getType())
+                        .withOffenceActiveOrder(offenceActiveOrder)
+                        .withAppealFlag(appeal)
+                        .withApplicantAppellantFlag(appeal)
+                        .build())
+                .build();
+    }
+
+    /**
+     * A court-order application (breach, POCA): the other side applies against the defendant, linked to the
+     * case through its court order offences only.
+     */
+    private CourtApplication courtOrderMatrixApplication(final ApplicationParties parties) {
+        final CourtApplication application = matrixApplication(parties.otherSide, parties.defendant, parties,
+                OffenceActiveOrder.COURT_ORDER, false, "INACTIVE");
+        return CourtApplication.courtApplication()
+                .withValuesFrom(application)
+                .withCourtApplicationCases(null)
+                .withCourtOrder(courtOrderFor(parties.caseId, randomUUID()))
+                .build();
+    }
+
+    private InitiateHearingCommand createHearingWithApplications(final UUID hearingId, final List<CourtApplication> applications) {
+        final InitiateHearingCommand command = createHearingWithCase(hearingId, randomUUID(), randomUUID(), applications);
+        command.getHearing().setProsecutionCases(null);
+        return command;
+    }
+
+    private static CourtApplicationParty defendantParty(final UUID caseId, final UUID defendantId) {
+        return CourtApplicationParty.courtApplicationParty()
+                .withId(randomUUID())
+                .withSummonsRequired(false)
+                .withNotificationRequired(false)
+                .withMasterDefendant(MasterDefendant.masterDefendant()
+                        .withMasterDefendantId(randomUUID())
+                        .withDefendantCase(singletonList(DefendantCase.defendantCase()
+                                .withCaseId(caseId)
+                                .withDefendantId(defendantId)
+                                .withCaseReference(INACTIVE_CASE_URN)
+                                .build()))
+                        .withPersonDefendant(personDefendant()
+                                .withPersonDetails(person()
+                                        .withFirstName(DEFENDANT_FIRST_NAME)
+                                        .withLastName(DEFENDANT_LAST_NAME)
+                                        .withGender(MALE)
+                                        .build())
+                                .build())
+                        .build())
+                .build();
+    }
+
+    private static CourtApplicationParty prosecutorParty() {
+        return CourtApplicationParty.courtApplicationParty()
+                .withId(randomUUID())
+                .withSummonsRequired(false)
+                .withNotificationRequired(false)
+                .withProsecutingAuthority(ProsecutingAuthority.prosecutingAuthority()
+                        .withProsecutionAuthorityId(randomUUID())
+                        .withProsecutionAuthorityCode(STRING.next())
+                        .build())
+                .build();
+    }
+
+    private static CourtApplicationParty organisationParty(final String name) {
+        return CourtApplicationParty.courtApplicationParty()
+                .withId(randomUUID())
+                .withSummonsRequired(false)
+                .withNotificationRequired(false)
+                .withOrganisation(Organisation.organisation().withName(name).build())
+                .build();
     }
 
     private static DefenceCounsel defenceCounselFor(final UUID defendantId) {

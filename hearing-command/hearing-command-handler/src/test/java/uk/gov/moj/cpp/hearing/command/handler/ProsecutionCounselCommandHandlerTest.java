@@ -54,7 +54,8 @@ public class ProsecutionCounselCommandHandlerTest {
     private final Enveloper enveloper = createEnveloperWithEvents(
             ProsecutionCounselAdded.class,
             ProsecutionCounselRemoved.class,
-            ProsecutionCounselUpdated.class
+            ProsecutionCounselUpdated.class,
+            CounselCheckInRecorded.class
     );
     @InjectMocks
     private ProsecutionCounselCommandHandler prosecutionCounselCommandHandler;
