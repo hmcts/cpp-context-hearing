@@ -16,6 +16,7 @@ import uk.gov.moj.cpp.hearing.domain.event.CaseMarkersEnrichedWithAssociatedHear
 import uk.gov.moj.cpp.hearing.domain.event.CaseRegisteredForExtendedHearing;
 import uk.gov.moj.cpp.hearing.domain.event.CaseRemovedFromGroupCases;
 import uk.gov.moj.cpp.hearing.domain.event.CompanyRepresentativeChangeIgnored;
+import uk.gov.moj.cpp.hearing.domain.event.CounselCheckInRecorded;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselChangeIgnored;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceWitnessAdded;
 import uk.gov.moj.cpp.hearing.domain.event.DefendantCaseWithdrawnOrDismissed;
@@ -145,6 +146,7 @@ public class HearingEventListenerYamlConfigTest {
             EnforcementError.class.getAnnotation(Event.class).value(),
             RespondentCounselChangeIgnored.class.getAnnotation(Event.class).value(),
             ApplicantCounselChangeIgnored.class.getAnnotation(Event.class).value(),
+            CounselCheckInRecorded.class.getAnnotation(Event.class).value(),
             HearingInitiateIgnored.class.getAnnotation(Event.class).value(),
             HearingChangeIgnored.class.getAnnotation(Event.class).value(),
             InterpreterIntermediaryChangeIgnored.class.getAnnotation(Event.class).value(),

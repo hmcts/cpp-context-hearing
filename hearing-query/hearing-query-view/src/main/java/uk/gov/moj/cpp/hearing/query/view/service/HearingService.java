@@ -27,7 +27,6 @@ import static uk.gov.moj.cpp.hearing.mapping.ApplicationAmendmentAllowedResolver
 
 import uk.gov.justice.core.courts.ApplicationStatus;
 import uk.gov.justice.core.courts.CourtApplication;
-import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CrackedIneffectiveTrial;
 import uk.gov.justice.hearing.courts.GetHearings;
 import uk.gov.justice.hearing.courts.HearingCasesForDay;
@@ -150,7 +149,6 @@ public class HearingService {
     private static final DateTimeFormatter FORMATTER = ofPattern("ddMMyyyy");
     private static final ZoneId ZONE_ID = ZoneId.of(ZoneOffset.UTC.getId());
     private static final UtcClock UTC_CLOCK = new UtcClock();
-    private static final String INACTIVE_CASE_STATUS = "INACTIVE";
 
     @Inject
     private HearingRepository hearingRepository;
@@ -445,8 +443,9 @@ public class HearingService {
 
     /**
      * Check-in only: adds the full case (defendants etc.) for cases referenced by the hearing's court applications
-     * (court_application_json) that have no ha_case row for this hearing. Linked cases come from INACTIVE
-     * courtApplicationCases or, when an application has no courtApplicationCases, from its courtOrder offences.
+     * (court_application_json) that have no ha_case row for this hearing. Linked cases come from courtApplicationCases
+     * or, when an application has no courtApplicationCases, from its courtOrder offences. A linked case is eligible
+     * whenever progression left it off this hearing, whatever its status (CAD-2010 D13).
      */
     private uk.gov.justice.core.courts.Hearing withInactiveApplicationCases(final uk.gov.justice.core.courts.Hearing hearing) {
         if (isEmpty(hearing.getCourtApplications())) {
@@ -482,8 +481,8 @@ public class HearingService {
     /**
      * Collects, for one application, the cases it links (case id -> referenced offence ids, possibly empty) and the
      * defendants its parties' masterDefendant.defendantCase name for those same cases.
-     * Linked cases: courtApplicationCases that are INACTIVE or whose listed offences are all concluded, when present;
-     * otherwise courtOrder.courtOrderOffences (status not checked).
+     * Linked cases: courtApplicationCases, when present; otherwise courtOrder.courtOrderOffences. Cases already on the
+     * hearing are dropped by the caller.
      */
     private void collectApplicationLinks(final CourtApplication application,
                                          final Map<UUID, Set<UUID>> offenceIdsByCaseId,
@@ -491,7 +490,7 @@ public class HearingService {
         final Map<UUID, Set<UUID>> linked = new HashMap<>();
         if (isNotEmpty(application.getCourtApplicationCases())) {
             application.getCourtApplicationCases().stream()
-                    .filter(cac -> nonNull(cac.getProsecutionCaseId()) && isCaseOffTheHearing(cac))
+                    .filter(cac -> nonNull(cac.getProsecutionCaseId()))
                     .forEach(cac -> linkCase(linked, cac.getProsecutionCaseId(), ofNullable(cac.getOffences()).orElse(emptyList()).stream()));
         } else if (nonNull(application.getCourtOrder()) && isNotEmpty(application.getCourtOrder().getCourtOrderOffences())) {
             application.getCourtOrder().getCourtOrderOffences().stream()
@@ -508,18 +507,6 @@ public class HearingService {
                 .flatMap(party -> ofNullable(party.getMasterDefendant().getDefendantCase()).orElse(emptyList()).stream())
                 .filter(dc -> nonNull(dc.getDefendantId()) && linked.containsKey(dc.getCaseId()))
                 .forEach(dc -> defendantIdsByCaseId.computeIfAbsent(dc.getCaseId(), k -> new HashSet<>()).add(dc.getDefendantId()));
-    }
-
-    /**
-     * Progression leaves a case off an application hearing when it is INACTIVE or when every offence the application
-     * lists for it is concluded (the case can stay ACTIVE through another defendant).
-     */
-    private static boolean isCaseOffTheHearing(final CourtApplicationCase courtApplicationCase) {
-        if (INACTIVE_CASE_STATUS.equalsIgnoreCase(courtApplicationCase.getCaseStatus())) {
-            return true;
-        }
-        final List<uk.gov.justice.core.courts.Offence> offences = ofNullable(courtApplicationCase.getOffences()).orElse(emptyList());
-        return !offences.isEmpty() && offences.stream().allMatch(o -> TRUE.equals(o.getProceedingsConcluded()));
     }
 
     private static void linkCase(final Map<UUID, Set<UUID>> linked, final UUID caseId,

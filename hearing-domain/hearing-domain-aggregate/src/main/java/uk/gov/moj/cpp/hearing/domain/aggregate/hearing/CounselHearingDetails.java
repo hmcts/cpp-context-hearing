@@ -30,8 +30,8 @@ final class CounselHearingDetails {
     }
 
     /**
-     * Defendants of the hearing's prosecution cases, plus the case defendants linked to the parties of
-     * its court applications.
+     * Defendants of the hearing's prosecution cases, plus the master defendant and case defendants of the
+     * parties of its court applications.
      */
     static Set<UUID> defendantIds(final Hearing hearing) {
         final Stream<UUID> caseDefendantIds = prosecutionCases(hearing).stream()
@@ -42,11 +42,11 @@ final class CounselHearingDetails {
 
         final Stream<UUID> applicationDefendantIds = courtApplications(hearing).stream()
                 .flatMap(CounselHearingDetails::parties)
-                .filter(party -> nonNull(party.getMasterDefendant()))
-                .map(party -> party.getMasterDefendant().getDefendantCase())
+                .map(CourtApplicationParty::getMasterDefendant)
                 .filter(Objects::nonNull)
-                .flatMap(Collection::stream)
-                .map(DefendantCase::getDefendantId);
+                .flatMap(masterDefendant -> Stream.concat(
+                        Stream.of(masterDefendant.getMasterDefendantId()),
+                        ofNullable(masterDefendant.getDefendantCase()).orElse(emptyList()).stream().map(DefendantCase::getDefendantId)));
 
         return Stream.concat(caseDefendantIds, applicationDefendantIds)
                 .filter(Objects::nonNull)

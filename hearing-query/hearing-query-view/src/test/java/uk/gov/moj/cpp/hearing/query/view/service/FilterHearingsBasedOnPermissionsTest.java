@@ -5,8 +5,10 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.Mockito.when;
 
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
+import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplicantCounsel;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplication;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplicationKey;
+import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingRespondentCounsel;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingSnapshotKey;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.ProsecutionCase;
 
@@ -193,5 +195,22 @@ public class FilterHearingsBasedOnPermissionsTest {
                 filterHearingsBasedOnPermissions.filterCaseHearings(hearings, accessableCaseList);
 
         assertThat(filterHearings.size(), is(0));
+    }
+
+    // CAD-2010: DDJ and Recorder users must still see applicant and respondent counsel
+    @Test
+    public void shouldCopyApplicantAndRespondentCounsels() {
+        final Hearing original = new Hearing();
+        original.setId(UUID.randomUUID());
+        original.setApplicantCounsels(Set.of(new HearingApplicantCounsel()));
+        original.setRespondentCounsels(Set.of(new HearingRespondentCounsel()));
+
+        final Hearing withCases = filterHearingsBasedOnPermissions.copyHearingWithCases(original, new HashSet<>());
+        final Hearing withApplications = filterHearingsBasedOnPermissions.copyHearingWithApplications(original, new HashSet<>());
+
+        assertThat(withCases.getApplicantCounsels(), is(original.getApplicantCounsels()));
+        assertThat(withCases.getRespondentCounsels(), is(original.getRespondentCounsels()));
+        assertThat(withApplications.getApplicantCounsels(), is(original.getApplicantCounsels()));
+        assertThat(withApplications.getRespondentCounsels(), is(original.getRespondentCounsels()));
     }
 }

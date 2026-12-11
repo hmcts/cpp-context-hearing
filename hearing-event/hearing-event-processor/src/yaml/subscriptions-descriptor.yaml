@@ -261,6 +261,29 @@ subscriptions_descriptor:
         # Prosecution Counsel Change Ignored
         - name: hearing.prosecution-counsel-change-ignored
           schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/prosecution-counsel-change-ignored.json
+
+        # Applicant / Respondent Counsel (CAD-2010)
+        - name: hearing.applicant-counsel-added
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/applicant-counsel-added.json
+
+        - name: hearing.applicant-counsel-updated
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/applicant-counsel-updated.json
+
+        - name: hearing.applicant-counsel-removed
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/applicant-counsel-removed.json
+
+        - name: hearing.respondent-counsel-added
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/respondent-counsel-added.json
+
+        - name: hearing.respondent-counsel-updated
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/respondent-counsel-updated.json
+
+        - name: hearing.respondent-counsel-removed
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/respondent-counsel-removed.json
+
+        # Counsel check-in completed (CAD-2010)
+        - name: hearing.counsel-check-in-recorded
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/counsel-check-in-recorded.json
         # NCES Notification
         - name: hearing.event.nces-notification-requested
           schema_uri: http://justice.gov.uk/hearing/json/schema/event/nces-notification-requested.json

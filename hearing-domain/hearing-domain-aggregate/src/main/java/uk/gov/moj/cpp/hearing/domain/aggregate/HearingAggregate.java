@@ -238,7 +238,7 @@ public class HearingAggregate implements Aggregate {
     // null delegate and NPE on the first PTPH command. A changed id makes the framework discard
     // such a snapshot and rebuild from the event stream instead.
     // Bumped again for draftBookingReferences (LPT-2617), for the same reason.
-    private static final long serialVersionUID = -6059812881894748594L;
+    private static final long serialVersionUID = -6059812881894748595L;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HearingAggregate.class);
 

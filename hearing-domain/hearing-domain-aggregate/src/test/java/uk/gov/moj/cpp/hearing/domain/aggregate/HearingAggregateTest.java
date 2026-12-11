@@ -23,6 +23,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.fail;
@@ -99,6 +100,7 @@ import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingAggregateMomento;
 import uk.gov.moj.cpp.hearing.domain.event.BookProvisionalHearingSlots;
 import uk.gov.moj.cpp.hearing.domain.event.CaseDefendantsUpdatedForHearing;
 import uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded;
+import uk.gov.moj.cpp.hearing.domain.event.CounselCheckInRecorded;
 import uk.gov.moj.cpp.hearing.domain.event.CustodyTimeLimitClockStopped;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselAdded;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselChangeIgnored;
@@ -133,6 +135,7 @@ import uk.gov.moj.cpp.hearing.domain.event.OffenceUpdatedV2;
 import uk.gov.moj.cpp.hearing.domain.event.OffencesRemovedFromExistingHearing;
 import uk.gov.moj.cpp.hearing.domain.event.ProsecutionCounselAdded;
 import uk.gov.moj.cpp.hearing.domain.event.ProsecutionCounselChangeIgnored;
+import uk.gov.moj.cpp.hearing.domain.event.RespondentCounselAdded;
 import uk.gov.moj.cpp.hearing.domain.event.ReusableInfoSaved;
 import uk.gov.moj.cpp.hearing.domain.event.ApplicationFinalisedOnTargetUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.VerdictUpsert;
@@ -1953,12 +1956,14 @@ public class HearingAggregateTest {
         assertThat(defenceCounselChangeIgnored.getCaseURN(), is(initiateHearingCommand.getHearing().getProsecutionCases().get(0).getProsecutionCaseIdentifier().getProsecutionAuthorityReference()));
     }
 
+    // CAD-2010: the defendant is the application subject only, so the defence advocate becomes respondent counsel
     @Test
-    void shouldAddDefenceCounselForApplicationHearingOnInactiveCase() {
+    void shouldRecordDefenceCounselAsRespondentCounselForApplicationHearingOnInactiveCase() {
         final UUID caseId = randomUUID();
         final UUID defendantId = randomUUID();
         final HearingAggregate hearingAggregate = new HearingAggregate();
-        hearingAggregate.apply(new HearingInitiated(applicationOnlyHearing(caseId, defendantId, "CASEURN1")));
+        final Hearing hearing = applicationOnlyHearing(caseId, defendantId, "CASEURN1");
+        hearingAggregate.apply(new HearingInitiated(hearing));
         final UUID hearingId = randomUUID();
 
         final DefenceCounsel defenceCounsel = new DefenceCounsel(new ArrayList<>(), singletonList(defendantId),
@@ -1966,13 +1971,17 @@ public class HearingAggregateTest {
 
         final List<Object> events = hearingAggregate.addDefenceCounsel(defenceCounsel, hearingId).toList();
 
-        assertThat(events, hasSize(1));
-        assertThat(events.get(0), instanceOf(DefenceCounselAdded.class));
-        assertThat(((DefenceCounselAdded) events.get(0)).getHearingId(), is(hearingId));
+        assertThat(events, hasSize(2));
+        final RespondentCounselAdded respondentCounselAdded = (RespondentCounselAdded) events.get(0);
+        assertThat(respondentCounselAdded.getHearingId(), is(hearingId));
+        assertThat(respondentCounselAdded.getRespondentCounsel().getId(), is(defenceCounsel.getId()));
+        assertThat(respondentCounselAdded.getRespondentCounsel().getRespondents(),
+                is(singletonList(hearing.getCourtApplications().get(0).getSubject().getId())));
+        assertThat(events.get(1), instanceOf(CounselCheckInRecorded.class));
     }
 
     @Test
-    void shouldNotAddDefenceCounselForApplicationHearingOnInactiveCaseWhenDefendantIsNotOnTheApplication() {
+    void shouldIgnoreDefenceCounselForApplicationHearingOnInactiveCaseWhenDefendantIsNotOnTheApplication() {
         final HearingAggregate hearingAggregate = new HearingAggregate();
         hearingAggregate.apply(new HearingInitiated(applicationOnlyHearing(randomUUID(), randomUUID(), "CASEURN1")));
 
@@ -1981,7 +1990,10 @@ public class HearingAggregateTest {
 
         final List<Object> events = hearingAggregate.addDefenceCounsel(defenceCounsel, randomUUID()).toList();
 
-        assertThat(events, empty());
+        assertThat(events, hasSize(1));
+        final DefenceCounselChangeIgnored defenceCounselChangeIgnored = (DefenceCounselChangeIgnored) events.get(0);
+        assertThat(defenceCounselChangeIgnored.getReason(), startsWith("Defendant(s) not on hearing"));
+        assertThat(defenceCounselChangeIgnored.getCaseURN(), is("APPREF1"));
     }
 
     @Test
@@ -2016,8 +2028,9 @@ public class HearingAggregateTest {
         assertThat(defenceCounselChangeIgnored.getCaseURN(), is("APPREF1"));
     }
 
+    // CAD-2010: the application has no applicant to put the prosecution advocate against
     @Test
-    void shouldIgnoreDuplicateProsecutionCounselForApplicationHearingOnInactiveCase() {
+    void shouldIgnoreProsecutionCounselForApplicationHearingOnInactiveCaseWhenNoPartyOpposesTheCase() {
         final UUID caseId = randomUUID();
         final HearingAggregate hearingAggregate = new HearingAggregate();
         hearingAggregate.apply(new HearingInitiated(applicationOnlyHearing(caseId, randomUUID(), "CASEURN1")));
@@ -2026,11 +2039,11 @@ public class HearingAggregateTest {
                 singletonList(LocalDate.now()), STRING.next(), randomUUID(), STRING.next(), STRING.next(),
                 singletonList(caseId), STRING.next(), STRING.next(), randomUUID());
 
-        hearingAggregate.addProsecutionCounsel(prosecutionCounsel, hearingId).toList();
         final List<Object> events = hearingAggregate.addProsecutionCounsel(prosecutionCounsel, hearingId).toList();
 
         assertThat(events, hasSize(1));
         final ProsecutionCounselChangeIgnored prosecutionCounselChangeIgnored = (ProsecutionCounselChangeIgnored) events.get(0);
+        assertThat(prosecutionCounselChangeIgnored.getReason(), startsWith("No application party opposes the case(s)"));
         assertThat(prosecutionCounselChangeIgnored.getCaseURN(), is("APPREF1"));
     }
 
@@ -5156,7 +5169,7 @@ public class HearingAggregateTest {
     }
 
     @Test
-    void shouldNotRaiseEventAddDefenceCounsel_WhenDefendantIsNotOnHearing() {
+    void shouldIgnoreDefenceCounsel_WhenDefendantIsNotOnHearing() {
         final InitiateHearingCommand initiateHearingCommand = standardInitiateHearingTemplate();
 
         final LogEventCommand logEventCommand = LogEventCommand.builder()
@@ -5185,7 +5198,8 @@ public class HearingAggregateTest {
         hearingAggregate.logHearingEvent(logEventCommand.getHearingId(), logEventCommand.getHearingEventDefinitionId(), logEventCommand.getAlterable(), logEventCommand.getDefenceCounselId(), hearingEvent, Arrays.asList(randomUUID()), randomUUID()).toList().get(0);
 
         final List<Object> events = hearingAggregate.addDefenceCounsel(defenceCounsel, logEventCommand.getHearingId()).toList();
-        assertThat(events, empty());
+        assertThat(events, hasSize(1));
+        assertThat(((DefenceCounselChangeIgnored) events.get(0)).getReason(), startsWith("Defendant(s) not on hearing"));
     }
 
     @Test

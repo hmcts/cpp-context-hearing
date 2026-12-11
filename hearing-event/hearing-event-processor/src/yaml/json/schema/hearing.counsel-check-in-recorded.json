@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "http://cpp.moj.gov.uk/hearing/json/schema/event/counsel-check-in-recorded.json",
+  "type": "object",
+  "properties": {
+    "hearingId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "counselId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "requestedAs": {
+      "type": "string",
+      "enum": [
+        "DEFENCE",
+        "PROSECUTION"
+      ]
+    },
+    "outcomes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "recordedAs": {
+            "type": "string",
+            "enum": [
+              "DEFENCE",
+              "PROSECUTION",
+              "APPLICANT",
+              "RESPONDENT"
+            ]
+          },
+          "counselId": {
+            "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "ADDED",
+              "MERGED",
+              "ALREADY_RECORDED"
+            ]
+          }
+        },
+        "required": [
+          "recordedAs",
+          "counselId",
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "hearingId",
+    "counselId",
+    "requestedAs",
+    "outcomes"
+  ],
+  "additionalProperties": false
+}

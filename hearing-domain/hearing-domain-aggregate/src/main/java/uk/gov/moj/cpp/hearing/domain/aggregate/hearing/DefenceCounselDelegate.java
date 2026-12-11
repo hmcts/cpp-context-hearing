@@ -1,9 +1,15 @@
 package uk.gov.moj.cpp.hearing.domain.aggregate.hearing;
 
+import static java.util.Collections.singletonList;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 
 import uk.gov.justice.core.courts.DefenceCounsel;
 import uk.gov.justice.core.courts.Hearing;
+import uk.gov.moj.cpp.hearing.domain.event.CounselCheckInRecorded;
+import uk.gov.moj.cpp.hearing.domain.event.CounselCheckInRecorded.Outcome;
+import uk.gov.moj.cpp.hearing.domain.event.CounselCheckInRecorded.RecordedAs;
+import uk.gov.moj.cpp.hearing.domain.event.CounselCheckInRecorded.RequestedAs;
+import uk.gov.moj.cpp.hearing.domain.event.CounselCheckInRecorded.Result;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselAdded;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselChangeIgnored;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselRemoved;
@@ -19,8 +25,11 @@ public class DefenceCounselDelegate implements Serializable {
 
     private final HearingAggregateMomento momento;
 
+    private final ApplicationPartyCounselRecorder applicationPartyCounselRecorder;
+
     public DefenceCounselDelegate(final HearingAggregateMomento momento) {
         this.momento = momento;
+        this.applicationPartyCounselRecorder = new ApplicationPartyCounselRecorder(momento);
     }
 
     public void handleDefenceCounselAdded(final DefenceCounselAdded defenceCounselAdded) {
@@ -41,7 +50,9 @@ public class DefenceCounselDelegate implements Serializable {
         final Hearing hearing = this.momento.getHearing();
         // Check for defendant(s) exists on the hearing
         if(isNoDfendantsOnTheHearing(defenceCounsel, hearing)) {
-            return Stream.empty();
+            return Stream.of(new DefenceCounselChangeIgnored(
+                    String.format("Defendant(s) not on hearing. Failed to check-in, payload [%s]", defenceCounsel.toString()),
+                    defenceCounsel, hearingId, getCaseReference(hearing)));
         }
         if (this.momento.getDefenceCounsels().containsKey(defenceCounsel.getId())) {
             return Stream.of(new DefenceCounselChangeIgnored(
@@ -53,7 +64,31 @@ public class DefenceCounselDelegate implements Serializable {
                     defenceCounsel, hearingId, getCaseReference(hearing)));
         }
 
-        return Stream.of(new DefenceCounselAdded(defenceCounsel, hearingId));
+        if (CounselRoleResolver.isApplicationPartyHearing(hearing)) {
+            return addAsApplicationPartyCounsel(defenceCounsel, hearingId, hearing);
+        }
+
+        return Stream.of(new DefenceCounselAdded(defenceCounsel, hearingId),
+                new CounselCheckInRecorded(hearingId, defenceCounsel.getId(), RequestedAs.DEFENCE,
+                        singletonList(new Outcome(RecordedAs.DEFENCE, defenceCounsel.getId(), Result.ADDED))));
+    }
+
+    /**
+     * CAD-2010: on a hearing with court applications and no prosecution cases the defence advocate represents the
+     * application party holding the defendant, so is recorded as applicant or respondent counsel.
+     */
+    private Stream<Object> addAsApplicationPartyCounsel(final DefenceCounsel defenceCounsel, final UUID hearingId, final Hearing hearing) {
+        final CounselRoleResolver.PartyRoles roles = CounselRoleResolver.defenceParties(hearing, defenceCounsel.getDefendants());
+        if (roles.isEmpty()) {
+            return Stream.of(new DefenceCounselChangeIgnored(
+                    String.format("No application party holds the defendant(s). Failed to check-in, payload [%s]", defenceCounsel.toString()),
+                    defenceCounsel, hearingId, getCaseReference(hearing)));
+        }
+        return applicationPartyCounselRecorder.record(hearingId, RequestedAs.DEFENCE,
+                new ApplicationPartyCounselRecorder.CheckedInCounsel(defenceCounsel.getId(), defenceCounsel.getTitle(),
+                        defenceCounsel.getFirstName(), defenceCounsel.getLastName(), defenceCounsel.getStatus(),
+                        defenceCounsel.getAttendanceDays()),
+                roles);
     }
 
     private boolean isNoDfendantsOnTheHearing(final DefenceCounsel defenceCounsel, final Hearing hearing) {

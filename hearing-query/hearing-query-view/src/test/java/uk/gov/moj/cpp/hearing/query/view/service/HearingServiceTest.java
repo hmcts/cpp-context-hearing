@@ -2505,27 +2505,31 @@ class HearingServiceTest {
         verify(getHearingsTransformer).summaryForCheckIn(hearingPojo);
     }
 
+    // CAD-2010 D13: a linked case is eligible whenever progression left it off the hearing, whatever its status
     @Test
-    void getHearingsForCheckIn_shouldIgnoreApplicationCasesThatAreNotInactive() {
+    void getHearingsForCheckIn_shouldLookUpLinkedCasesNotOnTheHearingWhateverTheirStatus() {
         final LocalDate date = START_DATE_1.toLocalDate();
         final Hearing hearingEntity = buildHearing();
         final UUID courtCentreId = hearingEntity.getCourtCentre().getId();
+        final UUID activeCaseId = randomUUID();
+        final UUID noStatusCaseId = randomUUID();
 
         when(hearingRepository.findHearings(date, courtCentreId)).thenReturn(asList(hearingEntity));
         final uk.gov.justice.core.courts.Hearing hearingPojo = uk.gov.justice.core.courts.Hearing.hearing()
                 .withCourtApplications(singletonList(applicationWithCases(
-                        applicationCase(randomUUID(), "ACTIVE"),
-                        applicationCase(randomUUID(), null),
+                        applicationCase(activeCaseId, "ACTIVE"),
+                        applicationCase(noStatusCaseId, null),
                         applicationCase(null, "INACTIVE"))))
                 .build();
         when(hearingJPAMapper.fromJPA(hearingEntity)).thenReturn(hearingPojo);
+        when(prosecutionCaseRepository.findByCaseIds(Set.of(activeCaseId, noStatusCaseId))).thenReturn(emptyList());
         when(getHearingsTransformer.summaryForCheckIn(hearingPojo))
                 .thenReturn(HearingSummaries.hearingSummaries().withId(randomUUID()));
 
         final GetHearings result = hearingService.getHearingsForCheckIn(date, courtCentreId, null, emptyList(), false);
 
         assertThat(result.getHearingSummaries(), hasSize(1));
-        verify(prosecutionCaseRepository, never()).findByCaseIds(any());
+        verify(prosecutionCaseRepository).findByCaseIds(Set.of(activeCaseId, noStatusCaseId));
     }
 
     @Test
@@ -2700,18 +2704,21 @@ class HearingServiceTest {
         assertThat(cases.get(0).getDefendants(), is(singletonList(matching)));
     }
 
+    // CAD-2010 D13: offences listed on an ACTIVE link of a case left off the hearing also select its defendants
     @Test
-    void getHearingsForCheckIn_shouldNotUseOffencesOfActiveApplicationCases() {
+    void getHearingsForCheckIn_shouldUseOffencesOfActiveApplicationCasesLeftOffTheHearing() {
         final UUID caseId = randomUUID();
         final UUID offenceId = randomUUID();
         final CourtApplicationCase activeCase = CourtApplicationCase.courtApplicationCase()
                 .withProsecutionCaseId(caseId).withCaseStatus("ACTIVE")
                 .withOffences(singletonList(uk.gov.justice.core.courts.Offence.offence().withId(offenceId).build())).build();
+        final uk.gov.justice.core.courts.Defendant defendant = defendantWithOffences(offenceId);
         final List<ProsecutionCase> cases = checkInInactiveCase(caseId,
                 singletonList(applicationWithCases(inactiveCase(caseId), activeCase)),
-                caseWithDefendants(caseId, defendantWithOffences(offenceId)));
+                caseWithDefendants(caseId, defendant));
 
-        assertThat(cases, hasSize(0));
+        assertThat(cases, hasSize(1));
+        assertThat(cases.get(0).getDefendants(), is(singletonList(defendant)));
     }
 
     // CAD-1609: all of D1's application offences concluded while D2 keeps the case ACTIVE —
@@ -2731,16 +2738,33 @@ class HearingServiceTest {
         assertThat(cases.get(0).getDefendants(), is(singletonList(d1)));
     }
 
+    // CAD-2010 D13: e.g. an NA application on an ACTIVE case whose defendant has no live offences
     @Test
-    void getHearingsForCheckIn_shouldIgnoreActiveApplicationCaseWhenAnyOffenceIsNotConcluded() {
+    void getHearingsForCheckIn_shouldAddActiveApplicationCaseLeftOffTheHearingEvenWithLiveOffences() {
+        final UUID caseId = randomUUID();
+        final UUID concludedOffenceId = randomUUID();
+        final UUID liveOffenceId = randomUUID();
+        final uk.gov.justice.core.courts.Defendant defendant = defendantWithOffences(concludedOffenceId, liveOffenceId);
+        final List<ProsecutionCase> cases = checkInInactiveCase(caseId,
+                singletonList(applicationWithCases(applicationCaseWithOffences(caseId, "ACTIVE",
+                        offence(concludedOffenceId, true), offence(liveOffenceId, false)))),
+                caseWithDefendants(caseId, defendant));
+
+        assertThat(cases, hasSize(1));
+        assertThat(cases.get(0).getDefendants(), is(singletonList(defendant)));
+    }
+
+    @Test
+    void getHearingsForCheckIn_shouldNotLookUpActiveApplicationCaseAlreadyOnTheHearing() {
         final LocalDate date = START_DATE_1.toLocalDate();
         final Hearing hearingEntity = buildHearing();
         final UUID courtCentreId = hearingEntity.getCourtCentre().getId();
+        final UUID caseId = randomUUID();
 
         when(hearingRepository.findHearings(date, courtCentreId)).thenReturn(asList(hearingEntity));
         final uk.gov.justice.core.courts.Hearing hearingPojo = uk.gov.justice.core.courts.Hearing.hearing()
-                .withCourtApplications(singletonList(applicationWithCases(applicationCaseWithOffences(randomUUID(), "ACTIVE",
-                        offence(randomUUID(), true), offence(randomUUID(), false)))))
+                .withProsecutionCases(singletonList(ProsecutionCase.prosecutionCase().withId(caseId).build()))
+                .withCourtApplications(singletonList(applicationWithCases(applicationCase(caseId, "ACTIVE"))))
                 .build();
         when(hearingJPAMapper.fromJPA(hearingEntity)).thenReturn(hearingPojo);
         when(getHearingsTransformer.summaryForCheckIn(hearingPojo))
@@ -2925,9 +2949,8 @@ class HearingServiceTest {
         final CourtApplication linkingApplication = courtApplication().withId(randomUUID())
                 .withCourtApplicationCases(singletonList(inactiveCase(caseId)))
                 .build();
-        // links no case itself (ACTIVE), but its subject's defendantCase names the defendant on caseId
+        // links no case itself, but its subject's defendantCase names the defendant on caseId
         final CourtApplication otherApplication = courtApplication().withId(randomUUID())
-                .withCourtApplicationCases(singletonList(applicationCase(randomUUID(), "ACTIVE")))
                 .withSubject(partyWithDefendantCase(caseId, defendant.getId()))
                 .build();
 
@@ -2942,8 +2965,9 @@ class HearingServiceTest {
         final LocalDate date = START_DATE_1.toLocalDate();
         final Hearing hearingEntity = buildHearing();
         final UUID courtCentreId = hearingEntity.getCourtCentre().getId();
+        final UUID applicationCaseId = randomUUID();
         final CourtApplication application = courtApplication().withId(randomUUID())
-                .withCourtApplicationCases(singletonList(applicationCase(randomUUID(), "ACTIVE")))
+                .withCourtApplicationCases(singletonList(applicationCase(applicationCaseId, "ACTIVE")))
                 .withCourtOrder(courtOrderFor(randomUUID(), randomUUID()))
                 .build();
 
@@ -2951,12 +2975,13 @@ class HearingServiceTest {
         final uk.gov.justice.core.courts.Hearing hearingPojo = uk.gov.justice.core.courts.Hearing.hearing()
                 .withCourtApplications(singletonList(application)).build();
         when(hearingJPAMapper.fromJPA(hearingEntity)).thenReturn(hearingPojo);
+        when(prosecutionCaseRepository.findByCaseIds(Set.of(applicationCaseId))).thenReturn(emptyList());
         when(getHearingsTransformer.summaryForCheckIn(hearingPojo))
                 .thenReturn(HearingSummaries.hearingSummaries().withId(randomUUID()));
 
         hearingService.getHearingsForCheckIn(date, courtCentreId, null, emptyList(), false);
 
-        verify(prosecutionCaseRepository, never()).findByCaseIds(any());
+        verify(prosecutionCaseRepository).findByCaseIds(Set.of(applicationCaseId));
     }
 
     private static uk.gov.justice.core.courts.CourtApplicationParty partyWithDefendantCase(final UUID caseId, final UUID defendantId) {
