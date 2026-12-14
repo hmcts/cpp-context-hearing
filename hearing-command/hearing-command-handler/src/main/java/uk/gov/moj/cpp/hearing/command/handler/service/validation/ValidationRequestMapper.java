@@ -1,6 +1,7 @@
 package uk.gov.moj.cpp.hearing.command.handler.service.validation;
 
 import static java.util.stream.Collectors.toList;
+import static java.util.stream.Collectors.toSet;
 
 import uk.gov.justice.core.courts.BailStatus;
 import uk.gov.justice.core.courts.CourtApplication;
@@ -33,8 +34,10 @@ import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ResultLineDto;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.enterprise.context.ApplicationScoped;
@@ -48,6 +51,18 @@ public class ValidationRequestMapper {
     private static final Logger LOGGER = LoggerFactory.getLogger(ValidationRequestMapper.class);
     private static final String EMPTY_NAME = "";
 
+    /**
+     * Yes/No "Is electronic monitoring required" results. cpp-ui-hearing records "Yes" only by adding
+     * the Yes child result line (e.g. NORDR under ELMONDET) and "No" by adding none. The validator
+     * sees no parent/child links, so the answer is sent as a prompt keyed by the parent's short code
+     * (DR-EMON-017 continuing-EM check), matching what cpp-ui-hearing sends on "Save and continue".
+     * Assumes none of these definitions adds a child result for "No".
+     */
+    private static final Set<String> ELECTRONIC_MONITORING_REQUIRED_SHORT_CODES =
+            Set.of("ELMONDET", "EMREQ", "EMREQV", "EMSO");
+    private static final String YES = "Yes";
+    private static final String NO = "No";
+
     public DraftValidationRequest toValidationRequest(final ShareDaysResultsCommand command, final Hearing hearing) {
 
         final Map<String, DefendantDto> defendants = new LinkedHashMap<>();
@@ -58,10 +73,16 @@ public class ValidationRequestMapper {
         final List<SharedResultsCommandResultLineV2> commandLines =
                 command.getResultLines() != null ? command.getResultLines() : List.of();
 
+        final Set<UUID> activeResultLineIds = commandLines.stream()
+                .filter(line -> !line.getIsDeleted())
+                .map(SharedResultsCommandResultLineV2::getResultLineId)
+                .filter(Objects::nonNull)
+                .collect(toSet());
+
         final List<ResultLineDto> resultLines = commandLines.stream()
                 .filter(line -> !line.getIsDeleted())
                 .filter(line -> line.getDefendantId() != null && line.getOffenceId() != null)
-                .map(this::toResultLineDto)
+                .map(line -> toResultLineDto(line, activeResultLineIds))
                 .collect(toList());
 
         return new DraftValidationRequest()
@@ -235,8 +256,9 @@ public class ValidationRequestMapper {
                 && offence.getCustodyTimeLimit().getTimeLimit() != null;
     }
 
-    private ResultLineDto toResultLineDto(final SharedResultsCommandResultLineV2 line) {
-        return new ResultLineDto()
+    private ResultLineDto toResultLineDto(final SharedResultsCommandResultLineV2 line,
+                                          final Set<UUID> activeResultLineIds) {
+        final ResultLineDto dto = new ResultLineDto()
                 .resultLineId(uuidToString(line.getResultLineId()))
                 .shortCode(line.getShortCode())
                 .label(line.getResultLabel())
@@ -246,6 +268,22 @@ public class ValidationRequestMapper {
                 .category(toCategory(line.getCategory()))
                 .isConcurrent(extractIsConcurrent(line.getPrompts()))
                 .prompts(mapPrompts(line.getPrompts()));
+        addElectronicMonitoringRequiredAnswer(line, activeResultLineIds, dto);
+        return dto;
+    }
+
+    private static void addElectronicMonitoringRequiredAnswer(final SharedResultsCommandResultLineV2 line,
+                                                              final Set<UUID> activeResultLineIds,
+                                                              final ResultLineDto dto) {
+        final String shortCode = line.getShortCode() != null ? line.getShortCode().toUpperCase(Locale.ROOT) : null;
+        if (shortCode == null || !ELECTRONIC_MONITORING_REQUIRED_SHORT_CODES.contains(shortCode)) {
+            return;
+        }
+        final List<UUID> childIds = line.getChildResultLineIds() != null ? line.getChildResultLineIds() : List.of();
+        final boolean yes = childIds.stream().anyMatch(activeResultLineIds::contains);
+        final List<Prompt> prompts = dto.getPrompts() != null ? new ArrayList<>(dto.getPrompts()) : new ArrayList<>();
+        prompts.add(new Prompt().promptRef(shortCode).promptValue(yes ? YES : NO));
+        dto.setPrompts(prompts);
     }
 
     private List<Prompt> mapPrompts(final List<SharedResultsCommandPrompt> prompts) {
@@ -340,8 +378,8 @@ public class ValidationRequestMapper {
         return prompts.stream()
                 .filter(p -> "consecutiveToOffenceNumber".equals(p.getPromptRef()))
                 .findFirst()
-                .map(SharedResultsCommandPrompt::getValue)
-                .filter(v -> v != null && !v.isBlank())
+                .map(SharedResultsCommandPrompt::getValue) // Optional.map turns a null value into empty
+                .filter(v -> !v.isBlank())
                 .orElse(null);
     }
 }
