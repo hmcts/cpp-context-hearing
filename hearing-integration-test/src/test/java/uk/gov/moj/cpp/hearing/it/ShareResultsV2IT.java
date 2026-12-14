@@ -439,12 +439,13 @@ public class ShareResultsV2IT extends AbstractIT {
 
         givenAUserHasLoggedInAsACourtClerk(getLoggedInUser());
 
-        shareDaysResultWithCourtClerk(hearing, targets, hearingDay);
-
+        // Listen before sharing: the processor publishes hearing-resulted within a second of the share.
         try (final Utilities.EventListener publicEventResultedListener = listenFor("public.events.hearing.hearing-resulted")
                 .withFilter(convertStringTo(PublicHearingResultedV2.class, isBean(PublicHearingResultedV2.class)
                         .with(PublicHearingResultedV2::getHearing, isBean(Hearing.class)
                                 .with(Hearing::getId, is(hearing.getId())))))) {
+            shareDaysResultWithCourtClerk(hearing, targets, hearingDay);
+
             final JsonPath publicHearingResulted = publicEventResultedListener.waitFor();
 
             assertThat(publicHearingResulted.getList("hearing.prosecutionCases[0].defendants[0].offences[0].judicialResults[0].judicialResultPrompts").size(), is(1));

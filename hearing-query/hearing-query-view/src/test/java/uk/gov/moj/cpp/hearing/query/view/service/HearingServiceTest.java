@@ -748,6 +748,69 @@ public class HearingServiceTest {
         return entity;
     }
 
+    /**
+     * Manage Hearing removes the prosecution cases of an application hearing whose applications
+     * have linked-case offences. The removed cases' defendants are then not in the response, so
+     * their per-day establishments go too; the application subject's stay.
+     */
+    @Test
+    public void shouldDropTheHearingDayCustodialEstablishmentsOfDefendantsOfRemovedProsecutionCases() {
+        final UUID defendantId = randomUUID();
+        final UUID subjectId = randomUUID();
+        final LocalDate day1 = LocalDate.of(2026, 12, 1);
+        final HearingDetailsResponse payload = applicationHearingWithLinkedCaseOffences(defendantId, subjectId);
+        payload.setHearingDayCustodialEstablishments(asList(
+                new HearingDayCustodialEstablishmentDetails(defendantId, day1, "HMP Sample"),
+                new HearingDayCustodialEstablishmentDetails(subjectId, day1, "HMP Example")));
+
+        final HearingDetailsResponse response = hearingService.filterOutProsecutionCases(payload);
+
+        assertThat(response.getHearing().getProsecutionCases(), is(nullValue()));
+        assertThat(response.getHearingDayCustodialEstablishments(), contains(
+                new HearingDayCustodialEstablishmentDetails(subjectId, day1, "HMP Example")));
+    }
+
+    @Test
+    public void shouldLeaveTheHearingDayCustodialEstablishmentsAbsentWhenOnlyDefendantsOfRemovedProsecutionCasesHadThem() {
+        final UUID defendantId = randomUUID();
+        final HearingDetailsResponse payload = applicationHearingWithLinkedCaseOffences(defendantId, randomUUID());
+        payload.setHearingDayCustodialEstablishments(asList(
+                new HearingDayCustodialEstablishmentDetails(defendantId, LocalDate.of(2026, 12, 1), "HMP Sample")));
+
+        final HearingDetailsResponse response = hearingService.filterOutProsecutionCases(payload);
+
+        assertThat(response.getHearingDayCustodialEstablishments(), is(nullValue()));
+    }
+
+    @Test
+    public void shouldKeepTheHearingDayCustodialEstablishmentsWhenTheProsecutionCasesAreKept() {
+        final UUID defendantId = randomUUID();
+        final List<HearingDayCustodialEstablishmentDetails> establishments = asList(
+                new HearingDayCustodialEstablishmentDetails(defendantId, LocalDate.of(2026, 12, 1), "HMP Sample"));
+        final HearingDetailsResponse payload = new HearingDetailsResponse();
+        payload.setHearing(hearing().withProsecutionCases(asList(caseWithDefendants(defendantId))).build());
+        payload.setHearingDayCustodialEstablishments(establishments);
+
+        final HearingDetailsResponse response = hearingService.filterOutProsecutionCases(payload);
+
+        assertThat(response.getHearingDayCustodialEstablishments(), is(establishments));
+    }
+
+    private static HearingDetailsResponse applicationHearingWithLinkedCaseOffences(final UUID defendantId, final UUID subjectId) {
+        final HearingDetailsResponse payload = new HearingDetailsResponse();
+        payload.setHearing(hearing()
+                .withProsecutionCases(asList(caseWithDefendants(defendantId)))
+                .withCourtApplications(asList(CourtApplication.courtApplication()
+                        .withId(randomUUID())
+                        .withSubject(CourtApplicationParty.courtApplicationParty().withId(subjectId).build())
+                        .withCourtApplicationCases(asList(uk.gov.justice.core.courts.CourtApplicationCase.courtApplicationCase()
+                                .withOffences(asList(uk.gov.justice.core.courts.Offence.offence().withId(randomUUID()).build()))
+                                .build()))
+                        .build()))
+                .build());
+        return payload;
+    }
+
     private static ProsecutionCase caseWithDefendants(final UUID... defendantIds) {
         return ProsecutionCase.prosecutionCase()
                 .withId(randomUUID())

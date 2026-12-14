@@ -5,7 +5,9 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUID;
 
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 import javax.json.Json;
+import javax.json.JsonObjectBuilder;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,38 +58,55 @@ class HearingDayCustodialEstablishmentEventListenerTest {
     private final UUID personA = randomUUID();
     private final UUID personB = randomUUID();
 
-    private JsonEnvelope event() {
-        return envelopeFrom(
-                metadataWithRandomUUID("hearing.events.hearing-day-custodial-establishment-recorded"),
-                Json.createObjectBuilder()
-                        .add("hearingId", hearingId.toString())
-                        .add("hearingDay", DAY_1.toString())
-                        .add("establishments", Json.createArrayBuilder()
-                                .add(Json.createObjectBuilder().add("personId", personA.toString()).add("establishment", "HMP Example")
-                                        .add("hearingDates", Json.createArrayBuilder().add(DAY_1.toString()).add(DAY_3.toString())))
-                                .add(Json.createObjectBuilder().add("personId", personB.toString()).add("establishment", "HMP Sample")
-                                        .add("hearingDates", Json.createArrayBuilder().add(DAY_1.toString()))))
-                        .build());
+    private JsonObjectBuilder recordedPayload() {
+        return Json.createObjectBuilder()
+                .add("hearingId", hearingId.toString())
+                .add("hearingDay", DAY_1.toString())
+                .add("establishments", Json.createArrayBuilder()
+                        .add(Json.createObjectBuilder().add("personId", personA.toString()).add("establishment", "HMP Example")
+                                .add("hearingDates", Json.createArrayBuilder().add(DAY_1.toString()).add(DAY_3.toString())))
+                        .add(Json.createObjectBuilder().add("personId", personB.toString()).add("establishment", "HMP Sample")
+                                .add("hearingDates", Json.createArrayBuilder().add(DAY_1.toString()))));
+    }
+
+    private static JsonEnvelope event(final JsonObjectBuilder payload) {
+        return envelopeFrom(metadataWithRandomUUID("hearing.events.hearing-day-custodial-establishment-recorded"), payload.build());
+    }
+
+    private static JsonObjectBuilder row(final UUID personId, final LocalDate date, final String establishment) {
+        return Json.createObjectBuilder().add("personId", personId.toString()).add("hearingDate", date.toString()).add("establishment", establishment);
     }
 
     @Test
-    void deletesExactlyEachPersonsKeysOnceThenInsertsOneRowEach() {
-        listener.hearingDayCustodialEstablishmentRecorded(event());
-
-        // Each person has their own days: A days 1 and 3, B day 1 only.
-        final List<HearingDayCustodialEstablishmentKey> expectedKeys = List.of(
-                new HearingDayCustodialEstablishmentKey(hearingId, personA, DAY_1),
-                new HearingDayCustodialEstablishmentKey(hearingId, personA, DAY_3),
-                new HearingDayCustodialEstablishmentKey(hearingId, personB, DAY_1));
+    void replacesEveryRowOfTheHearingWithTheFullState() {
+        listener.hearingDayCustodialEstablishmentRecorded(event(recordedPayload()
+                .add("hearingDayCustodialEstablishments", Json.createArrayBuilder()
+                        .add(row(personA, DAY_1, "HMP Example"))
+                        .add(row(personA, DAY_3, "HMP Example"))
+                        .add(row(personB, DAY_1, "HMP Old")))));
 
         final InOrder order = inOrder(repository);
-        order.verify(repository).deleteByKeys(expectedKeys);
+        order.verify(repository).deleteByHearingId(hearingId);
         order.verify(repository, times(3)).save(rowCaptor.capture());
-        order.verify(repository, times(0)).save(any());
+        order.verifyNoMoreInteractions();
 
         final List<HearingDayCustodialEstablishment> saved = rowCaptor.getAllValues();
-        assertThat(saved.stream().map(HearingDayCustodialEstablishment::getId).toList(), is(expectedKeys));
-        assertThat(saved.get(0).getEstablishment(), is("HMP Example"));
-        assertThat(saved.get(2).getEstablishment(), is("HMP Sample"));
+        assertThat(saved.stream().map(HearingDayCustodialEstablishment::getId).toList(), is(List.of(
+                new HearingDayCustodialEstablishmentKey(hearingId, personA, DAY_1),
+                new HearingDayCustodialEstablishmentKey(hearingId, personA, DAY_3),
+                new HearingDayCustodialEstablishmentKey(hearingId, personB, DAY_1))));
+        assertThat(saved.get(2).getEstablishment(), is("HMP Old"));
+    }
+
+    @Test
+    void anEmptyFullStateDeletesEveryRowOfTheHearing() {
+        listener.hearingDayCustodialEstablishmentRecorded(event(Json.createObjectBuilder()
+                .add("hearingId", hearingId.toString())
+                .add("hearingDay", DAY_1.toString())
+                .add("establishments", Json.createArrayBuilder())
+                .add("hearingDayCustodialEstablishments", Json.createArrayBuilder())));
+
+        verify(repository).deleteByHearingId(hearingId);
+        verify(repository, never()).save(any());
     }
 }

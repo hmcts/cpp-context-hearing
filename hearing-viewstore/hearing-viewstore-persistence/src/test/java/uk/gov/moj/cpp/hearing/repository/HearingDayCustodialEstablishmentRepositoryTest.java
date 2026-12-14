@@ -33,10 +33,10 @@ public class HearingDayCustodialEstablishmentRepositoryTest extends BaseTransact
     private UserTransaction userTx;
 
     /** A hand-written bulk delete runs inside the caller's transaction, as in the listener. */
-    private void deleteInTransaction(final List<HearingDayCustodialEstablishmentKey> keys) throws Exception {
+    private void deleteInTransaction(final UUID hearingId) throws Exception {
         userTx.begin();
         try {
-            repository.deleteByKeys(keys);
+            repository.deleteByHearingId(hearingId);
             userTx.commit();
         } catch (final Exception e) {
             userTx.rollback();
@@ -68,49 +68,18 @@ public class HearingDayCustodialEstablishmentRepositoryTest extends BaseTransact
         assertThat(rows.stream().map(HearingDayCustodialEstablishment::getId).toList(), containsInAnyOrder(a1, a2, b1));
     }
 
-    /**
-     * Deleting (A, day 1) and (B, day 2) must not touch (A, day 2) or (B, day 1): independent IN
-     * lists would cross-match them, exact key matching must not.
-     */
     @Test
-    public void deletesExactlyTheGivenKeysWithoutCrossMatching() throws Exception {
+    public void deletesEveryRowOfOneHearingOnly() throws Exception {
         final UUID hearingId = randomUUID();
         final UUID personA = randomUUID();
-        final UUID personB = randomUUID();
-
-        final HearingDayCustodialEstablishmentKey a1 = save(hearingId, personA, DAY_1, "HMP Example");
-        final HearingDayCustodialEstablishmentKey a2 = save(hearingId, personA, DAY_2, "HMP Example");
-        final HearingDayCustodialEstablishmentKey b1 = save(hearingId, personB, DAY_1, "HMP Sample");
-        final HearingDayCustodialEstablishmentKey b2 = save(hearingId, personB, DAY_2, "HMP Sample");
+        save(hearingId, personA, DAY_1, "HMP Example");
+        save(hearingId, randomUUID(), DAY_2, "HMP Sample");
         final HearingDayCustodialEstablishmentKey other = save(randomUUID(), personA, DAY_1, "HMP Other");
 
-        deleteInTransaction(List.of(a1, b2));
+        deleteInTransaction(hearingId);
 
-        assertThat(repository.findByHearingId(hearingId).stream().map(HearingDayCustodialEstablishment::getId).toList(),
-                containsInAnyOrder(a2, b1));
+        assertThat(repository.findByHearingId(hearingId).isEmpty(), is(true));
         assertThat(repository.findBy(other).getEstablishment(), is("HMP Other"));
-    }
-
-    @Test
-    public void deletesNothingForNoKeys() throws Exception {
-        final UUID hearingId = randomUUID();
-        final HearingDayCustodialEstablishmentKey key = save(hearingId, randomUUID(), DAY_1, "HMP Example");
-
-        deleteInTransaction(List.of());
-
-        assertThat(repository.findByHearingId(hearingId).stream().map(HearingDayCustodialEstablishment::getId).toList(),
-                containsInAnyOrder(key));
-    }
-
-    @Test
-    public void deletesNothingForNullKeys() throws Exception {
-        final UUID hearingId = randomUUID();
-        final HearingDayCustodialEstablishmentKey key = save(hearingId, randomUUID(), DAY_1, "HMP Example");
-
-        deleteInTransaction(null);
-
-        assertThat(repository.findByHearingId(hearingId).stream().map(HearingDayCustodialEstablishment::getId).toList(),
-                containsInAnyOrder(key));
     }
 
     @Test

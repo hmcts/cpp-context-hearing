@@ -380,6 +380,10 @@ subscriptions_descriptor:
         - name: hearing.events.existing-hearing-updated
           schema_uri: http://justice.gov.uk/hearing/courts/hearing.events.existing-hearing-updated.json
 
+        # Per-day custodial establishments recorded on a multi-day hearing share
+        - name: hearing.events.hearing-day-custodial-establishment-recorded
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/hearing.events.hearing-day-custodial-establishment-recorded.json
+
         # Prosecution Case Removed From Group Cases
         - name: hearing.events.case-removed-from-group-cases
           schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/hearing.events.case-removed-from-group-cases.json

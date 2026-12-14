@@ -85,6 +85,7 @@ import uk.gov.moj.cpp.hearing.persist.entity.ha.Target;
 import uk.gov.moj.cpp.hearing.repository.ApprovalRequestedRepository;
 import uk.gov.moj.cpp.hearing.repository.DraftResultRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingApplicationRepository;
+import uk.gov.moj.cpp.hearing.repository.HearingDayCustodialEstablishmentRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 import uk.gov.moj.cpp.hearing.repository.OffenceRepository;
 import uk.gov.moj.cpp.hearing.test.CommandHelpers;
@@ -180,6 +181,9 @@ public class HearingEventListenerTest {
 
     @Mock
     private PtphDetailRemovalService ptphDetailRemovalService;
+
+    @Mock
+    private HearingDayCustodialEstablishmentRepository custodialEstablishmentRepository;
     @Mock
     private DraftResultRepository draftResultRepository;
     @Mock
@@ -1214,6 +1218,7 @@ public class HearingEventListenerTest {
 
         verify(hearingRepository).remove(hearing);
         verify(ptphDetailRemovalService).removeFor(hearingId);
+        verify(custodialEstablishmentRepository).deleteByHearingId(hearingId);
 
         verifyNoMoreInteractions(offenceRepository);
     }
@@ -1244,6 +1249,7 @@ public class HearingEventListenerTest {
 
         verify(hearingRepository, never()).remove(Mockito.any(Hearing.class));
         verify(ptphDetailRemovalService, never()).removeFor(Mockito.any(UUID.class));
+        verify(custodialEstablishmentRepository, never()).deleteByHearingId(Mockito.any(UUID.class));
 
         verifyNoMoreInteractions(offenceRepository);
 

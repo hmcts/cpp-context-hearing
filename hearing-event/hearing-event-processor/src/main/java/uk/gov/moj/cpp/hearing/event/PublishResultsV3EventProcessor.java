@@ -185,11 +185,10 @@ public class PublishResultsV3EventProcessor {
         // shareResults has filled the hearing's judicial results, as public.events.hearing.hearing-resulted carries them.
         final List<HearingDay> hearingDays = hearing.getHearingDays();
         if (nonNull(hearingDays) && hearingDays.size() > 1) {
-            final List<HearingDayEstablishment> establishments = getHearingDayEstablishments(hearing);
-            if (isNotEmpty(establishments)) {
-                sendCommandToRecordHearingDayCustodialEstablishment(event,
-                        new RecordHearingDayCustodialEstablishmentCommand(hearing.getId(), resultsShared.getHearingDay(), establishments));
-            }
+            // Sent even when the share has no establishment: the recorded event, and the public event raised
+            // from it, carry the hearing's full state, which the front end shows after every share.
+            sendCommandToRecordHearingDayCustodialEstablishment(event,
+                    new RecordHearingDayCustodialEstablishmentCommand(hearing.getId(), resultsShared.getHearingDay(), getHearingDayEstablishments(hearing)));
         }
 
         updateResultLineStatusDelegate.updateDaysResultLineStatus(sender, event, resultsShared);

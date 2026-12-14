@@ -57,6 +57,7 @@ import uk.gov.moj.cpp.hearing.persist.entity.ha.Witness;
 import uk.gov.moj.cpp.hearing.repository.ApprovalRequestedRepository;
 import uk.gov.moj.cpp.hearing.repository.DraftResultRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingApplicationRepository;
+import uk.gov.moj.cpp.hearing.repository.HearingDayCustodialEstablishmentRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 import uk.gov.moj.cpp.hearing.repository.OffenceRepository;
 
@@ -109,6 +110,9 @@ public class HearingEventListener {
 
     @Inject
     private PtphDetailRemovalService ptphDetailRemovalService;
+
+    @Inject
+    private HearingDayCustodialEstablishmentRepository custodialEstablishmentRepository;
 
     @Inject
     private StringToJsonObjectConverter stringToJsonObjectConverter;
@@ -819,6 +823,7 @@ public class HearingEventListener {
         if (hearing != null) {
             hearingRepository.remove(hearing);
             ptphDetailRemovalService.removeFor(hearingId);
+            custodialEstablishmentRepository.deleteByHearingId(hearingId);
         }
     }
 

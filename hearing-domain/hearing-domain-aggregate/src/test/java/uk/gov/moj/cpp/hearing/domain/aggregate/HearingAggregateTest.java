@@ -21,6 +21,7 @@ import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.anEmptyMap;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -113,6 +114,7 @@ import uk.gov.moj.cpp.hearing.domain.event.HearingChangeIgnored;
 import uk.gov.moj.cpp.hearing.domain.event.HearingDaysWithoutCourtCentreCorrected;
 import uk.gov.moj.cpp.hearing.domain.event.CourtApplicationHearingDeleted;
 import uk.gov.moj.cpp.hearing.domain.event.HearingMarkedAsDuplicate;
+import uk.gov.moj.cpp.hearing.domain.event.HearingDayCustodialEstablishmentRecorded;
 import uk.gov.moj.cpp.hearing.domain.event.HearingDeleted;
 import uk.gov.moj.cpp.hearing.domain.event.HearingEffectiveTrial;
 import uk.gov.moj.cpp.hearing.domain.event.HearingEventDeleted;
@@ -154,6 +156,7 @@ import uk.gov.moj.cpp.hearing.domain.event.result.SaveDraftResultFailed;
 import uk.gov.moj.cpp.hearing.domain.event.result.ShareResultsFailed;
 import uk.gov.moj.cpp.hearing.test.CoreTestTemplates;
 
+import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDayCustodialEstablishmentDetails;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -5607,6 +5610,74 @@ public class HearingAggregateTest {
 
         assertThat(momentoOf(hearingAggregate).getTier(), is(nullValue()));
         assertThat(momentoOf(hearingAggregate).isPtphDetailFinalised(), is(false));
+    }
+
+    // ---------------------------------------------------------------------------------
+    // CHD-3536: the per-day custodial establishments are cleared with the hearing, as the
+    // listeners delete the ha_hearing_day_custodial_establishment rows. Otherwise a stream revived
+    // by another initiated event would write the old rows back on its next share.
+    // ---------------------------------------------------------------------------------
+
+    private static HearingAggregate aggregateWithHearingDayCustodialEstablishments(final Hearing hearing) {
+        final HearingAggregate hearingAggregate = new HearingAggregate();
+        if (hearing != null) {
+            hearingAggregate.apply(new HearingInitiated(hearing));
+        }
+        final LocalDate day = LocalDate.of(2026, 12, 15);
+        hearingAggregate.apply(new HearingDayCustodialEstablishmentRecorded(randomUUID(), day, emptyList(),
+                asList(new HearingDayCustodialEstablishmentDetails(randomUUID(), day, "HMP Example"))));
+        assertThat(momentoOf(hearingAggregate).getHearingDayCustodialEstablishments().size(), is(1));
+        return hearingAggregate;
+    }
+
+    @Test
+    public void shouldClearHearingDayCustodialEstablishmentsWhenTheHearingIsDeleted() {
+        final HearingAggregate hearingAggregate = aggregateWithHearingDayCustodialEstablishments(null);
+
+        hearingAggregate.apply(new HearingDeleted(emptyList(), emptyList(), emptyList(), emptyList(), randomUUID()));
+
+        assertThat(momentoOf(hearingAggregate).getHearingDayCustodialEstablishments(), is(anEmptyMap()));
+    }
+
+    @Test
+    public void shouldClearHearingDayCustodialEstablishmentsWhenTheCourtApplicationHearingIsDeleted() {
+        final HearingAggregate hearingAggregate = aggregateWithHearingDayCustodialEstablishments(null);
+
+        hearingAggregate.apply(CourtApplicationHearingDeleted.courtApplicationHearingDeleted().withHearingId(randomUUID()).build());
+
+        assertThat(momentoOf(hearingAggregate).getHearingDayCustodialEstablishments(), is(anEmptyMap()));
+    }
+
+    @Test
+    public void shouldClearHearingDayCustodialEstablishmentsWhenTheHearingIsMarkedAsDuplicate() {
+        final HearingAggregate hearingAggregate = aggregateWithHearingDayCustodialEstablishments(null);
+
+        hearingAggregate.apply(new HearingMarkedAsDuplicate(emptyList(), emptyList(), emptyList(), randomUUID(), randomUUID(), "duplicate"));
+
+        assertThat(momentoOf(hearingAggregate).getHearingDayCustodialEstablishments(), is(anEmptyMap()));
+    }
+
+    @Test
+    public void shouldClearHearingDayCustodialEstablishmentsWhenTheHearingIsUnallocated() {
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final HearingAggregate hearingAggregate = aggregateWithHearingDayCustodialEstablishments(hearing);
+
+        hearingAggregate.apply(new HearingUnallocated(emptyList(), emptyList(), emptyList(), hearing.getId()));
+
+        assertThat(momentoOf(hearingAggregate).getHearingDayCustodialEstablishments(), is(anEmptyMap()));
+    }
+
+    /** The revival path the clearing guards against: initiated again after the hearing was deleted. */
+    @Test
+    public void shouldNotBringBackHearingDayCustodialEstablishmentsWhenADeletedHearingIsInitiatedAgain() {
+        final Hearing hearing = standardInitiateHearingTemplate().getHearing();
+        final HearingAggregate hearingAggregate = aggregateWithHearingDayCustodialEstablishments(hearing);
+
+        hearingAggregate.apply(new HearingDeleted(emptyList(), emptyList(), emptyList(), emptyList(), hearing.getId()));
+        hearingAggregate.apply(new HearingInitiated(hearing));
+
+        assertThat(momentoOf(hearingAggregate).isDeletedOrDuplicated(), is(false));
+        assertThat(momentoOf(hearingAggregate).getHearingDayCustodialEstablishments(), is(anEmptyMap()));
     }
 
     /** The counterpart: a live hearing in the same state still accepts all three. */
