@@ -230,6 +230,8 @@ public class ShareResultsV2IT extends AbstractIT {
     /**
      * CRA-38 / DR-EMON-017: at share time the handler looks up electronic monitoring status in the
      * results context and sends it to the results validator as hasActiveElectronicMonitoring.
+     * Like cpp-ui-hearing, only prosecution case offences are in scope: the case defendant has active
+     * EM on a case offence and on an application-only offence, and only the case offence is flagged.
      * Needs the ResultsValidation toggle on (the lookup is skipped when validation is off), hence
      * disabled with the other validator ITs.
      */
@@ -259,9 +261,11 @@ public class ShareResultsV2IT extends AbstractIT {
         final List<Target> targets = new ArrayList<>();
         targets.add(saveDraftResultCommand.getTarget());
 
-        final UUID emOffenceId = saveDraftResultCommand.getTarget().getOffenceId();
-        final UUID emDefendantId = saveDraftResultCommand.getTarget().getDefendantId();
-        stubActiveElectronicMonitoring(emDefendantId, emOffenceId);
+        final Defendant caseDefendant = hearing.getProsecutionCases().get(0).getDefendants().get(0);
+        final UUID emDefendantId = caseDefendant.getId();
+        final UUID caseOffenceId = caseDefendant.getOffences().get(0).getId();
+        final UUID applicationOffenceId = saveDraftResultCommand.getTarget().getOffenceId();
+        stubActiveElectronicMonitoring(emDefendantId, caseOffenceId, applicationOffenceId);
 
         givenAUserHasLoggedInAsACourtClerk(getLoggedInUser());
 
@@ -280,9 +284,11 @@ public class ShareResultsV2IT extends AbstractIT {
         assertThat(validationRequests, hasSize(greaterThan(0)));
         final JsonPath lastValidationRequest = validationRequests.get(validationRequests.size() - 1);
         assertThat(lastValidationRequest.getBoolean(
-                "offences.find { it.offenceId == '" + emOffenceId + "' }.hasActiveElectronicMonitoring"), is(true));
+                "offences.find { it.offenceId == '" + caseOffenceId + "' }.hasActiveElectronicMonitoring"), is(true));
+        assertThat(lastValidationRequest.getBoolean(
+                "offences.find { it.offenceId == '" + applicationOffenceId + "' }.hasActiveElectronicMonitoring"), is(false));
         assertThat(lastValidationRequest.getList(
-                "offences.findAll { it.offenceId != '" + emOffenceId + "' }.hasActiveElectronicMonitoring"),
+                "offences.findAll { it.offenceId != '" + caseOffenceId + "' }.hasActiveElectronicMonitoring"),
                 everyItem(is(false)));
     }
 

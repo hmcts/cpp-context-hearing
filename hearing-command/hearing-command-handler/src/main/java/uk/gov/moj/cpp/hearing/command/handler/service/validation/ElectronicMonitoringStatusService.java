@@ -1,16 +1,18 @@
 package uk.gov.moj.cpp.hearing.command.handler.service.validation;
 
 import static java.util.UUID.randomUUID;
-import static java.util.stream.Collectors.joining;
 import static uk.gov.justice.services.core.annotation.Component.COMMAND_API;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.messaging.JsonEnvelope.metadataBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 
+import uk.gov.justice.core.courts.Defendant;
+import uk.gov.justice.core.courts.Hearing;
+import uk.gov.justice.core.courts.Offence;
+import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.services.core.annotation.ServiceComponent;
 import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
-import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DefendantDto;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationRequest;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.OffenceDto;
 
@@ -22,9 +24,12 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoField;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import javax.enterprise.context.ApplicationScoped;
 import javax.inject.Inject;
@@ -44,6 +49,11 @@ import org.slf4j.LoggerFactory;
  * {@code emStatus} is true and EM was last modified before the hearing day. That is the same rule
  * cpp-ui-hearing uses for its Enter Results EM panel ({@code getElectronicMonitoringOffences}), so
  * an offence whose EM was imposed at this hearing is not flagged.
+ *
+ * <p>Like that UI selector, only prosecution case defendants and offences are in scope: the
+ * tracking status is queried for the hearing's case defendants only, and only their case offences
+ * can be flagged. Court application and court order offences are always sent as not flagged, even
+ * when the same defendant has active EM on them, so Share and "Save and continue" agree.
  *
  * <p>Fails open: if the query fails, every offence is sent as not flagged and sharing carries on,
  * in line with the validator call itself not blocking a share on an outage. Offences whose EM
@@ -71,26 +81,25 @@ public class ElectronicMonitoringStatusService {
     @ServiceComponent(COMMAND_API)
     private Requester requester;
 
-    public void applyTo(final DraftValidationRequest request) {
+    public void applyTo(final DraftValidationRequest request, final Hearing hearing) {
         final List<OffenceDto> offences = request.getOffences();
         if (offences == null || offences.isEmpty()) {
             return;
         }
-        final Set<String> emOffenceIds = activeElectronicMonitoringOffenceIds(request);
+        final Set<String> emOffenceIds = activeElectronicMonitoringOffenceIds(request, ProsecutionCaseScope.of(hearing));
         offences.forEach(offence -> offence.setHasActiveElectronicMonitoring(emOffenceIds.contains(offence.getOffenceId())));
     }
 
-    private Set<String> activeElectronicMonitoringOffenceIds(final DraftValidationRequest request) {
-        final String defendantIds = request.getDefendants() == null ? "" : request.getDefendants().stream()
-                .map(DefendantDto::getDefendantId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .collect(joining(","));
-        if (defendantIds.isEmpty()) {
+    private Set<String> activeElectronicMonitoringOffenceIds(final DraftValidationRequest request,
+                                                             final ProsecutionCaseScope scope) {
+        if (scope.defendantIds().isEmpty()) {
             return Set.of();
         }
         try {
-            return activeElectronicMonitoringOffenceIds(queryTrackingStatus(defendantIds), request.getHearingDay());
+            final Set<String> offenceIds = activeElectronicMonitoringOffenceIds(
+                    queryTrackingStatus(String.join(",", scope.defendantIds())), request.getHearingDay());
+            offenceIds.retainAll(scope.offenceIds());
+            return offenceIds;
         } catch (final RuntimeException e) {
             LOGGER.warn("Unable to retrieve electronic monitoring status for hearing {}; sending no offence as EM-flagged",
                     request.getHearingId(), e);
@@ -164,6 +173,41 @@ public class ElectronicMonitoringStatusService {
             LOGGER.warn("Offence {} has active electronic monitoring but an unparseable emLastModifiedTime; not EM-flagged",
                     offenceId);
             return null;
+        }
+    }
+
+    /**
+     * Defendant and offence ids of the hearing's prosecution cases, the scope cpp-ui-hearing uses for
+     * EM ({@code getDefendantsFromAllCases} / {@code getOffencesFromAllDefendants}).
+     */
+    private record ProsecutionCaseScope(Set<String> defendantIds, Set<String> offenceIds) {
+
+        static ProsecutionCaseScope of(final Hearing hearing) {
+            final Set<String> defendantIds = new LinkedHashSet<>();
+            final Set<String> offenceIds = new HashSet<>();
+            prosecutionCaseDefendants(hearing).forEach(defendant -> {
+                Optional.ofNullable(defendant.getId()).map(UUID::toString).ifPresent(defendantIds::add);
+                Optional.ofNullable(defendant.getOffences()).orElse(List.of()).stream()
+                        .filter(Objects::nonNull)
+                        .map(Offence::getId)
+                        .filter(Objects::nonNull)
+                        .map(UUID::toString)
+                        .forEach(offenceIds::add);
+            });
+            return new ProsecutionCaseScope(defendantIds, offenceIds);
+        }
+
+        private static List<Defendant> prosecutionCaseDefendants(final Hearing hearing) {
+            if (hearing == null || hearing.getProsecutionCases() == null) {
+                return List.of();
+            }
+            return hearing.getProsecutionCases().stream()
+                    .filter(Objects::nonNull)
+                    .map(ProsecutionCase::getDefendants)
+                    .filter(Objects::nonNull)
+                    .flatMap(List::stream)
+                    .filter(Objects::nonNull)
+                    .toList();
         }
     }
 }

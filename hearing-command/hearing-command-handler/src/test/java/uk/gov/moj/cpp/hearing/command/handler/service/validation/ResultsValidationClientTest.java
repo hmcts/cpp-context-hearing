@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.hearing.command.handler.service.validation;
 
+import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
@@ -16,6 +17,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.test.utils.core.reflection.ReflectionUtil.setField;
 
+import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.services.core.featurecontrol.FeatureControlGuard;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationRequest;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationResponse;
@@ -44,6 +46,8 @@ import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 
 @ExtendWith(MockitoExtension.class)
 class ResultsValidationClientTest {
+
+    private static final Hearing HEARING = Hearing.hearing().withId(randomUUID()).build();
 
     @InjectMocks
     private ResultsValidationClient resultsValidationClient;
@@ -75,7 +79,7 @@ class ResultsValidationClientTest {
                 """;
         mockHttpResponse(200, responseJson);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
     }
@@ -87,7 +91,7 @@ class ResultsValidationClientTest {
                 """;
         mockHttpResponse(200, responseJson);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(false));
         assertThat(response.getErrors().getValidationIssues(), hasSize(1));
@@ -106,7 +110,7 @@ class ResultsValidationClientTest {
                 """;
         mockHttpResponse(200, responseJson);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         assertThat(response.getWarnings(), hasSize(1));
@@ -118,7 +122,7 @@ class ResultsValidationClientTest {
     void shouldReturnPassThroughWhenServiceThrowsIOException() throws Exception {
         when(httpClient.execute(any(HttpPost.class))).thenThrow(new IOException("Connection refused"));
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         assertThat(response.getErrors().getValidationIssues(), is(empty()));
@@ -133,7 +137,7 @@ class ResultsValidationClientTest {
         when(httpResponse.getStatusLine()).thenReturn(statusLine);
         when(httpClient.execute(any(HttpPost.class))).thenReturn(httpResponse);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
     }
@@ -145,7 +149,7 @@ class ResultsValidationClientTest {
                 """;
         final HttpEntity entity = mockHttpResponse(400, errorBody);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         assertThat(response.getMode(), is("pass-through"));
@@ -157,7 +161,7 @@ class ResultsValidationClientTest {
         final HttpEntity entity = mockHttpResponse(400, "");
         when(entity.getContent()).thenThrow(new IOException("stream closed"));
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         assertThat(response.getMode(), is("pass-through"));
@@ -167,7 +171,7 @@ class ResultsValidationClientTest {
     void shouldReturnPassThroughWhenErrorBodyIsEmptyOrBlank() throws Exception {
         final HttpEntity blank = mockHttpResponse(400, "   ");
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         assertThat(response.getMode(), is("pass-through"));
@@ -183,7 +187,7 @@ class ResultsValidationClientTest {
         when(httpResponse.getEntity()).thenReturn(null);
         when(httpClient.execute(any(HttpPost.class))).thenReturn(httpResponse);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         assertThat(response.getMode(), is("pass-through"));
@@ -193,7 +197,7 @@ class ResultsValidationClientTest {
     void shouldReturnPassThroughWhenErrorBodyIsLargerThanLogLimit() throws Exception {
         mockHttpResponse(400, "x".repeat(10_000));
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
     }
@@ -202,7 +206,7 @@ class ResultsValidationClientTest {
     void shouldReturnPassThroughWithoutHttpCallWhenDisabled() throws Exception {
         setField(resultsValidationClient, "enabled", "false");
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         verify(httpClient, never()).execute(any());
@@ -212,7 +216,7 @@ class ResultsValidationClientTest {
     void toggle_off_returns_passThrough_without_http_call() throws Exception {
         when(featureControlGuard.isFeatureEnabled("ResultsValidation")).thenReturn(false);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         verify(httpClient, never()).execute(any());
@@ -225,7 +229,7 @@ class ResultsValidationClientTest {
                 """;
         mockHttpResponse(200, responseJson);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         verify(httpClient).execute(any(HttpPost.class));
@@ -239,7 +243,7 @@ class ResultsValidationClientTest {
                 """;
         mockHttpResponse(200, responseJson);
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         verify(httpClient).execute(any(HttpPost.class));
@@ -252,10 +256,10 @@ class ResultsValidationClientTest {
                 """);
         final DraftValidationRequest request = buildRequest();
 
-        resultsValidationClient.validate(request, "user-123");
+        resultsValidationClient.validate(request, HEARING, "user-123");
 
         final InOrder inOrder = inOrder(electronicMonitoringStatusService, httpClient);
-        inOrder.verify(electronicMonitoringStatusService).applyTo(request);
+        inOrder.verify(electronicMonitoringStatusService).applyTo(request, HEARING);
         inOrder.verify(httpClient).execute(any(HttpPost.class));
     }
 
@@ -265,7 +269,7 @@ class ResultsValidationClientTest {
                 {"validationId":"abc","isValid":true,"errors":{"errorMessages":[],"validationIssues":[]},"warnings":[],"rulesEvaluated":[],"processingTimeMs":1}
                 """);
 
-        resultsValidationClient.validate(buildRequest(), "user-123");
+        resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         verify(featureControlGuard, times(1)).isFeatureEnabled("ResultsValidation");
     }
@@ -274,7 +278,7 @@ class ResultsValidationClientTest {
     void shouldNotLookUpElectronicMonitoringStatusWhenToggleIsOff() throws Exception {
         when(featureControlGuard.isFeatureEnabled("ResultsValidation")).thenReturn(false);
 
-        resultsValidationClient.validate(buildRequest(), "user-123");
+        resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         verifyNoInteractions(electronicMonitoringStatusService);
         verify(httpClient, never()).execute(any());
@@ -284,7 +288,7 @@ class ResultsValidationClientTest {
     void shouldNotLookUpElectronicMonitoringStatusWhenStaticallyDisabled() throws Exception {
         setField(resultsValidationClient, "enabled", "false");
 
-        resultsValidationClient.validate(buildRequest(), "user-123");
+        resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         verifyNoInteractions(electronicMonitoringStatusService);
         verify(httpClient, never()).execute(any());
@@ -298,9 +302,9 @@ class ResultsValidationClientTest {
                 """);
         final DraftValidationRequest request = buildRequest();
 
-        resultsValidationClient.validate(request, "user-123");
+        resultsValidationClient.validate(request, HEARING, "user-123");
 
-        verify(electronicMonitoringStatusService).applyTo(request);
+        verify(electronicMonitoringStatusService).applyTo(request, HEARING);
         verify(httpClient).execute(any(HttpPost.class));
     }
 
@@ -308,7 +312,7 @@ class ResultsValidationClientTest {
     void existing_static_disabled_path_still_short_circuits() throws Exception {
         setField(resultsValidationClient, "enabled", "false");
 
-        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), HEARING, "user-123");
 
         assertThat(response.getIsValid(), is(true));
         verify(httpClient, never()).execute(any());

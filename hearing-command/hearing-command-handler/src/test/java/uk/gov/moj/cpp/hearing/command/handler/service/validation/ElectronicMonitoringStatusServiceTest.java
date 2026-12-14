@@ -12,6 +12,11 @@ import static uk.gov.justice.services.messaging.JsonEnvelope.metadataBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 
+import uk.gov.justice.core.courts.CourtApplication;
+import uk.gov.justice.core.courts.Defendant;
+import uk.gov.justice.core.courts.Hearing;
+import uk.gov.justice.core.courts.Offence;
+import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DefendantDto;
@@ -21,6 +26,7 @@ import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.OffenceDto;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import javax.enterprise.context.ApplicationScoped;
 import javax.json.JsonArrayBuilder;
@@ -42,6 +48,7 @@ class ElectronicMonitoringStatusServiceTest {
     private static final String DEFENDANT_2 = randomUUID().toString();
     private static final String OFFENCE_1 = randomUUID().toString();
     private static final String OFFENCE_2 = randomUUID().toString();
+    private static final String ACTIVE_BEFORE_HEARING_DAY = "2026-11-20T10:15:30.000Z";
 
     @Mock
     private Requester requester;
@@ -50,11 +57,11 @@ class ElectronicMonitoringStatusServiceTest {
     private ElectronicMonitoringStatusService electronicMonitoringStatusService;
 
     @Test
-    void shouldQueryResultsTrackingStatusForAllDefendantsInTheRequest() {
+    void shouldQueryResultsTrackingStatusForAllProsecutionCaseDefendants() {
         final DraftValidationRequest request = request(List.of(DEFENDANT_1, DEFENDANT_2), List.of(OFFENCE_1));
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         final ArgumentCaptor<JsonEnvelope> captor = ArgumentCaptor.forClass(JsonEnvelope.class);
         verify(requester).requestAsAdmin(captor.capture());
@@ -69,7 +76,7 @@ class ElectronicMonitoringStatusServiceTest {
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
                 .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-11-20T10:15:30.000Z")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
         assertThat(offence(request, OFFENCE_2).getHasActiveElectronicMonitoring(), is(false));
@@ -81,7 +88,7 @@ class ElectronicMonitoringStatusServiceTest {
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
                 .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, false, "2026-11-20T10:15:30.000Z")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
     }
@@ -92,7 +99,7 @@ class ElectronicMonitoringStatusServiceTest {
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
                 .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-12-08T09:00:00.000Z")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
     }
@@ -106,7 +113,7 @@ class ElectronicMonitoringStatusServiceTest {
                         .add("emStatus", true)
                         .add("woaStatus", false)))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
     }
@@ -116,7 +123,7 @@ class ElectronicMonitoringStatusServiceTest {
         final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1));
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenThrow(new IllegalStateException("results unavailable"));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
     }
@@ -125,7 +132,7 @@ class ElectronicMonitoringStatusServiceTest {
     void shouldNotQueryResultsWhenTheRequestHasNoDefendants() {
         final DraftValidationRequest request = request(List.of(), List.of(OFFENCE_1));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         verifyNoInteractions(requester);
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
@@ -136,8 +143,8 @@ class ElectronicMonitoringStatusServiceTest {
         final DraftValidationRequest nullOffences = request(List.of(DEFENDANT_1), List.of()).offences(null);
         final DraftValidationRequest emptyOffences = request(List.of(DEFENDANT_1), List.of());
 
-        electronicMonitoringStatusService.applyTo(nullOffences);
-        electronicMonitoringStatusService.applyTo(emptyOffences);
+        applyToCaseHearing(nullOffences);
+        applyToCaseHearing(emptyOffences);
 
         verifyNoInteractions(requester);
     }
@@ -146,7 +153,7 @@ class ElectronicMonitoringStatusServiceTest {
     void shouldNotQueryResultsWhenDefendantsAreMissing() {
         final DraftValidationRequest request = request(List.of(), List.of(OFFENCE_1)).defendants(null);
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         verifyNoInteractions(requester);
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
@@ -158,7 +165,7 @@ class ElectronicMonitoringStatusServiceTest {
         request.getDefendants().add(new DefendantDto());
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         final ArgumentCaptor<JsonEnvelope> captor = ArgumentCaptor.forClass(JsonEnvelope.class);
         verify(requester).requestAsAdmin(captor.capture());
@@ -173,8 +180,8 @@ class ElectronicMonitoringStatusServiceTest {
                 .thenReturn(responseOf(createObjectBuilder().build()))
                 .thenReturn(responseOf(createObjectBuilder().addNull("defendants").build()));
 
-        electronicMonitoringStatusService.applyTo(missing);
-        electronicMonitoringStatusService.applyTo(nullValue);
+        applyToCaseHearing(missing);
+        applyToCaseHearing(nullValue);
 
         assertThat(offence(missing, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
         assertThat(offence(nullValue, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
@@ -188,7 +195,7 @@ class ElectronicMonitoringStatusServiceTest {
                 .add(createObjectBuilder().add("defendantId", DEFENDANT_2).addNull("trackingStatus"))
                 .add(defendant(DEFENDANT_2, trackingStatus(OFFENCE_1, true, "2026-11-20T10:15:30.000Z")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
     }
@@ -199,7 +206,7 @@ class ElectronicMonitoringStatusServiceTest {
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
                 .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-11-20T10:15:30.000Z")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
     }
@@ -212,7 +219,7 @@ class ElectronicMonitoringStatusServiceTest {
                         trackingStatus(OFFENCE_1, true, "2026-11-20T10:15:30+01:00"),
                         trackingStatus(OFFENCE_2, true, "2026-11-20T10:15:30.000")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
         assertThat(offence(request, OFFENCE_2).getHasActiveElectronicMonitoring(), is(true));
@@ -225,7 +232,7 @@ class ElectronicMonitoringStatusServiceTest {
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
                 .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-12-07T23:30:00")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
     }
@@ -236,7 +243,7 @@ class ElectronicMonitoringStatusServiceTest {
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
                 .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-12-07T23:59:59.999Z")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
     }
@@ -248,7 +255,7 @@ class ElectronicMonitoringStatusServiceTest {
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
                 .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-12-07T23:30:00-01:00")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
     }
@@ -262,7 +269,7 @@ class ElectronicMonitoringStatusServiceTest {
         when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
                 .add(defendant(DEFENDANT_1, trackingStatus(OFFENCE_1, true, "2026-06-30T23:30:00")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
     }
@@ -280,7 +287,7 @@ class ElectronicMonitoringStatusServiceTest {
                         trackingStatusWithEmStatus(OFFENCE_1, createObjectBuilder().add("v", "true")),
                         trackingStatusWithEmStatus(OFFENCE_2, createObjectBuilder().add("v", "false"))))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
         assertThat(offence(request, OFFENCE_2).getHasActiveElectronicMonitoring(), is(false));
@@ -295,7 +302,7 @@ class ElectronicMonitoringStatusServiceTest {
                                 .add("emLastModifiedTime", "2026-11-20T10:15:30.000Z"),
                         trackingStatusWithEmStatus(OFFENCE_2, createObjectBuilder().add("v", 1))))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
         assertThat(offence(request, OFFENCE_2).getHasActiveElectronicMonitoring(), is(false));
@@ -309,7 +316,7 @@ class ElectronicMonitoringStatusServiceTest {
                         trackingStatus(OFFENCE_1, true, " "),
                         trackingStatus(OFFENCE_2, true, "not-a-timestamp")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
         assertThat(offence(request, OFFENCE_2).getHasActiveElectronicMonitoring(), is(false));
@@ -323,8 +330,61 @@ class ElectronicMonitoringStatusServiceTest {
                         .add("emStatus", true)
                         .add("emLastModifiedTime", "2026-11-20T10:15:30.000Z")))));
 
-        electronicMonitoringStatusService.applyTo(request);
+        applyToCaseHearing(request);
 
+        assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
+    }
+
+    @Test
+    void shouldFlagCaseOffenceButNotApplicationOnlyOffenceOfTheSameDefendant() {
+        // DEFENDANT_1 is on a prosecution case (OFFENCE_1) and is the subject of an application whose
+        // own offence (OFFENCE_2) is not on the case; both have active EM from an earlier day.
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1, OFFENCE_2));
+        final Hearing hearing = hearing(List.of(caseDefendant(DEFENDANT_1, OFFENCE_1)), true);
+        when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
+                .add(defendant(DEFENDANT_1,
+                        trackingStatus(OFFENCE_1, true, ACTIVE_BEFORE_HEARING_DAY),
+                        trackingStatus(OFFENCE_2, true, ACTIVE_BEFORE_HEARING_DAY)))));
+
+        electronicMonitoringStatusService.applyTo(request, hearing);
+
+        assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(true));
+        assertThat(offence(request, OFFENCE_2).getHasActiveElectronicMonitoring(), is(false));
+    }
+
+    @Test
+    void shouldQueryTrackingStatusForProsecutionCaseDefendantsOnly() {
+        // DEFENDANT_2 is only an application subject, so it is in the request but not on a case.
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1, DEFENDANT_2), List.of(OFFENCE_1, OFFENCE_2));
+        final Hearing hearing = hearing(List.of(caseDefendant(DEFENDANT_1, OFFENCE_1)), true);
+        when(requester.requestAsAdmin(any(JsonEnvelope.class))).thenReturn(response(createArrayBuilder()
+                .add(defendant(DEFENDANT_2, trackingStatus(OFFENCE_2, true, ACTIVE_BEFORE_HEARING_DAY)))));
+
+        electronicMonitoringStatusService.applyTo(request, hearing);
+
+        final ArgumentCaptor<JsonEnvelope> captor = ArgumentCaptor.forClass(JsonEnvelope.class);
+        verify(requester).requestAsAdmin(captor.capture());
+        assertThat(captor.getValue().payloadAsJsonObject().getString("defendantIds"), is(DEFENDANT_1));
+        assertThat(offence(request, OFFENCE_2).getHasActiveElectronicMonitoring(), is(false));
+    }
+
+    @Test
+    void shouldNotQueryResultsWhenTheHearingHasOnlyApplications() {
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1));
+
+        electronicMonitoringStatusService.applyTo(request, hearing(List.of(), true));
+
+        verifyNoInteractions(requester);
+        assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
+    }
+
+    @Test
+    void shouldNotQueryResultsWhenThereIsNoHearing() {
+        final DraftValidationRequest request = request(List.of(DEFENDANT_1), List.of(OFFENCE_1));
+
+        electronicMonitoringStatusService.applyTo(request, null);
+
+        verifyNoInteractions(requester);
         assertThat(offence(request, OFFENCE_1).getHasActiveElectronicMonitoring(), is(false));
     }
 
@@ -384,5 +444,46 @@ class ElectronicMonitoringStatusServiceTest {
         final JsonObject payload = createObjectBuilder().add("defendants", defendants).build();
         return envelopeFrom(metadataBuilder().withId(randomUUID())
                 .withName("results.get-defendants-tracking-status"), payload);
+    }
+
+    /**
+     * Applies EM status with a hearing whose one prosecution case holds every defendant in the
+     * request, with all the request's offences on the first defendant, so every offence is in scope.
+     */
+    private void applyToCaseHearing(final DraftValidationRequest request) {
+        final List<String> defendantIds = request.getDefendants() == null ? List.of()
+                : request.getDefendants().stream().map(DefendantDto::getDefendantId).toList();
+        final String[] offenceIds = request.getOffences() == null ? new String[0]
+                : request.getOffences().stream().map(OffenceDto::getOffenceId).toArray(String[]::new);
+        final List<Defendant> defendants = new ArrayList<>();
+        for (int i = 0; i < defendantIds.size(); i++) {
+            defendants.add(i == 0 ? caseDefendant(defendantIds.get(i), offenceIds) : caseDefendant(defendantIds.get(i)));
+        }
+        electronicMonitoringStatusService.applyTo(request, hearing(defendants, false));
+    }
+
+    private static Hearing hearing(final List<Defendant> caseDefendants, final boolean withApplication) {
+        final Hearing.Builder hearing = Hearing.hearing().withId(randomUUID());
+        if (!caseDefendants.isEmpty()) {
+            hearing.withProsecutionCases(List.of(ProsecutionCase.prosecutionCase()
+                    .withId(randomUUID())
+                    .withDefendants(caseDefendants)
+                    .build()));
+        }
+        if (withApplication) {
+            hearing.withCourtApplications(List.of(CourtApplication.courtApplication().withId(randomUUID()).build()));
+        }
+        return hearing.build();
+    }
+
+    private static Defendant caseDefendant(final String defendantId, final String... offenceIds) {
+        final List<Offence> offences = new ArrayList<>();
+        for (final String offenceId : offenceIds) {
+            offences.add(Offence.offence().withId(UUID.fromString(offenceId)).build());
+        }
+        return Defendant.defendant()
+                .withId(defendantId != null ? UUID.fromString(defendantId) : null)
+                .withOffences(offences)
+                .build();
     }
 }

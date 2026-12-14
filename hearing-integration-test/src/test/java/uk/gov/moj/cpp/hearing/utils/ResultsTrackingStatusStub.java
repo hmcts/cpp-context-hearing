@@ -9,6 +9,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static java.util.UUID.randomUUID;
 import static org.apache.http.HttpStatus.SC_OK;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -29,10 +30,18 @@ public class ResultsTrackingStatusStub {
     }
 
     /**
-     * Electronic monitoring is active on {@code offenceId} and was last modified well before any
-     * hearing day used by the ITs, so the offence counts as EM-flagged.
+     * Electronic monitoring is active on each of {@code offenceIds} for {@code defendantId} and was
+     * last modified well before any hearing day used by the ITs, so the offences count as EM-flagged
+     * (when they are in scope, i.e. on a prosecution case).
      */
-    public static void stubActiveElectronicMonitoring(final UUID defendantId, final UUID offenceId) {
+    public static void stubActiveElectronicMonitoring(final UUID defendantId, final UUID... offenceIds) {
+        final String trackingStatuses = Arrays.stream(offenceIds)
+                .map(offenceId -> "{"
+                        + "\"offenceId\":\"" + offenceId + "\","
+                        + "\"emStatus\":true,"
+                        + "\"emLastModifiedTime\":\"2020-01-01T10:00:00.000Z\","
+                        + "\"woaStatus\":false}")
+                .collect(Collectors.joining(","));
         stubFor(get(urlPathEqualTo(TRACKING_STATUS_PATH))
                 .willReturn(aResponse()
                         .withStatus(SC_OK)
@@ -40,11 +49,7 @@ public class ResultsTrackingStatusStub {
                         .withHeader("Content-Type", MEDIA_TYPE)
                         .withBody("{\"defendants\":[{"
                                 + "\"defendantId\":\"" + defendantId + "\","
-                                + "\"trackingStatus\":[{"
-                                + "\"offenceId\":\"" + offenceId + "\","
-                                + "\"emStatus\":true,"
-                                + "\"emLastModifiedTime\":\"2020-01-01T10:00:00.000Z\","
-                                + "\"woaStatus\":false}]}]}")));
+                                + "\"trackingStatus\":[" + trackingStatuses + "]}]}")));
     }
 
     /** {@code defendantIds} query parameter of every tracking-status request received. */

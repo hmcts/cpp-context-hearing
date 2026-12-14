@@ -577,7 +577,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
         when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(clock.now()).thenReturn(sharedTime);
 
         final JsonEnvelope envelope = envelopeFrom(
@@ -605,7 +605,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
         when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(clock.now()).thenReturn(sharedTime);
 
         final JsonEnvelope envelope = envelopeFrom(
@@ -614,7 +614,7 @@ public class ShareResultsCommandHandlerTest {
 
         shareResultsCommandHandler.shareResultForDay(envelope);
 
-        verify(resultsValidationClient).validate(validationRequest, "");
+        verify(resultsValidationClient).validate(validationRequest, hearing, "");
         verify(hearingEventStream).append(any());
     }
 
@@ -641,7 +641,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), eq(hearing))).thenReturn(validationRequest);
         when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(clock.now()).thenReturn(sharedTime);
 
         final JsonEnvelope envelope = envelopeFrom(
@@ -652,7 +652,7 @@ public class ShareResultsCommandHandlerTest {
 
         assertThat(hearing.getProsecutionCases(), is(not(empty())));
         verify(validationRequestMapper).toValidationRequest(any(), eq(hearing));
-        verify(resultsValidationClient).validate(eq(validationRequest), any());
+        verify(resultsValidationClient).validate(eq(validationRequest), eq(hearing), any());
         verify(hearingEventStream).append(any());
     }
 
@@ -680,7 +680,7 @@ public class ShareResultsCommandHandlerTest {
                 .affectedDefendants(List.of())
                 .validationLevel(ValidationIssue.ValidationLevelEnum.OFFENCE);
         final ValidationErrors errors = new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(error));
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse()
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse()
                 .validationId("validation-abc")
                 .timestamp(OffsetDateTime.parse("2026-03-16T10:00:00Z"))
                 .mode("advisory")
@@ -729,7 +729,7 @@ public class ShareResultsCommandHandlerTest {
                 .hearingDay(command.getHearingDay());
         when(validationRequestMapper.toValidationRequest(any(), any())).thenReturn(validationRequest);
         when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(new ValidationErrors());
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(false));
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse().isValid(false));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(false);
         when(clock.now()).thenReturn(sharedTime);
 
@@ -751,7 +751,7 @@ public class ShareResultsCommandHandlerTest {
     public void shouldRaiseValidationFailedEventWhenASessionIsNoLongerHeld() throws Exception {
         final ShareDaysResultsCommand command = shareDaysCommand();
         givenTheHearing();
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse()
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse()
                 .isValid(true)
                 .rulesEvaluated(List.of())
                 .errors(new ValidationErrors().errorMessages(List.of()).validationIssues(List.of())));
@@ -778,7 +778,7 @@ public class ShareResultsCommandHandlerTest {
                 .severity(ValidationIssue.SeverityEnum.ERROR)
                 .affectedOffences(List.of(new AffectedOffence().offenceId("off-2").message("Validation error")))
                 .validationLevel(ValidationIssue.ValidationLevelEnum.OFFENCE);
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse()
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse()
                 .isValid(false)
                 .rulesEvaluated(List.of("RULE1"))
                 .errors(new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(validatorIssue))));
@@ -799,7 +799,7 @@ public class ShareResultsCommandHandlerTest {
     public void shouldRaiseValidationFailedEventWhenASessionIsNoLongerHeldEvenWithShareBlockingDisabled() throws Exception {
         final ShareDaysResultsCommand command = shareDaysCommand();
         givenTheHearing();
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse().isValid(true));
         when(sessionAvailabilityValidator.validate(any(), any())).thenReturn(sessionNotHeld("off-1"));
         when(resultsValidationClient.isShareBlockingEnabled()).thenReturn(false);
 
@@ -821,7 +821,7 @@ public class ShareResultsCommandHandlerTest {
                 .severity(ValidationIssue.SeverityEnum.ERROR)
                 .affectedOffences(List.of(new AffectedOffence().offenceId("off-2").message("Validation error")))
                 .validationLevel(ValidationIssue.ValidationLevelEnum.OFFENCE);
-        when(resultsValidationClient.validate(any(), any())).thenReturn(new DraftValidationResponse()
+        when(resultsValidationClient.validate(any(), any(), any())).thenReturn(new DraftValidationResponse()
                 .isValid(false)
                 .rulesEvaluated(List.of("RULE1"))
                 .errors(new ValidationErrors().errorMessages(List.of("Validation error")).validationIssues(List.of(validatorIssue))));
