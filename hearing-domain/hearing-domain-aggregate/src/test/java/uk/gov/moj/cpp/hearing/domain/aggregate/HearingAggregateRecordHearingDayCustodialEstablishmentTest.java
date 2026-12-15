@@ -89,7 +89,7 @@ class HearingAggregateRecordHearingDayCustodialEstablishmentTest {
     }
 
     @Test
-    void raisesEventWithTheSharedDayAndEveryLaterDayForEachPerson() {
+    void raisesEventWithEveryLaterDayButNotTheSharedDayForEachPerson() {
         givenHearingWithDays(DAY_1, DAY_2, DAY_3);
         givenShared(DAY_1, caseTarget(defendantA));
 
@@ -99,7 +99,7 @@ class HearingAggregateRecordHearingDayCustodialEstablishmentTest {
         assertThat(recorded.getHearingId(), is(hearingId));
         assertThat(recorded.getHearingDay(), is(DAY_1));
         assertThat(recorded.getEstablishments(), contains(
-                new RecordedHearingDayEstablishment(defendantA, "HMP Example", null, List.of(DAY_1, DAY_2, DAY_3))));
+                new RecordedHearingDayEstablishment(defendantA, "HMP Example", null, List.of(DAY_2, DAY_3))));
     }
 
     /**
@@ -116,8 +116,8 @@ class HearingAggregateRecordHearingDayCustodialEstablishmentTest {
                 new HearingDayEstablishment(defendantB, "HMP Sample", null));
 
         assertThat(recorded.getEstablishments(), contains(
-                new RecordedHearingDayEstablishment(defendantA, "HMP Example", null, List.of(DAY_1, DAY_3)),
-                new RecordedHearingDayEstablishment(defendantB, "HMP Sample", null, List.of(DAY_1, DAY_2, DAY_3))));
+                new RecordedHearingDayEstablishment(defendantA, "HMP Example", null, List.of(DAY_3)),
+                new RecordedHearingDayEstablishment(defendantB, "HMP Sample", null, List.of(DAY_2, DAY_3))));
     }
 
     /**
@@ -137,7 +137,7 @@ class HearingAggregateRecordHearingDayCustodialEstablishmentTest {
                 record(DAY_1, new HearingDayEstablishment(subjectId, "HMP Example", applicationId));
 
         assertThat(recorded.getEstablishments(), contains(
-                new RecordedHearingDayEstablishment(subjectId, "HMP Example", applicationId, List.of(DAY_1, DAY_3))));
+                new RecordedHearingDayEstablishment(subjectId, "HMP Example", applicationId, List.of(DAY_3))));
     }
 
     /**
@@ -153,7 +153,7 @@ class HearingAggregateRecordHearingDayCustodialEstablishmentTest {
                 record(DAY_1, new HearingDayEstablishment(defendantA, "HMP Example", null));
 
         assertThat(recorded.getEstablishments(), contains(
-                new RecordedHearingDayEstablishment(defendantA, "HMP Example", null, List.of(DAY_1, DAY_2, DAY_3))));
+                new RecordedHearingDayEstablishment(defendantA, "HMP Example", null, List.of(DAY_2, DAY_3))));
     }
 
     @Test
@@ -178,7 +178,7 @@ class HearingAggregateRecordHearingDayCustodialEstablishmentTest {
     }
 
     @Test
-    void raisesEventWithNoDatesWhenNoDayFromTheSharedDayOnward() {
+    void raisesEventWithNoDatesWhenNoDayAfterTheSharedDay() {
         givenHearingWithDays(DAY_1, DAY_2);
 
         final HearingDayCustodialEstablishmentRecorded recorded =
@@ -199,7 +199,8 @@ class HearingAggregateRecordHearingDayCustodialEstablishmentTest {
 
     /**
      * The event carries the hearing's full state: the earlier values, with the days this share
-     * records overwritten. Ordered by person, then date.
+     * records overwritten. The shared day itself is not recorded, so it keeps its earlier value.
+     * Ordered by person, then date.
      */
     @Test
     void carriesTheFullStateWithTheRecordedDaysOverwritten() {
@@ -214,10 +215,10 @@ class HearingAggregateRecordHearingDayCustodialEstablishmentTest {
                 record(DAY_2, new HearingDayEstablishment(defendantA, "HMP New", null));
 
         assertThat(recorded.getEstablishments(), contains(
-                new RecordedHearingDayEstablishment(defendantA, "HMP New", null, List.of(DAY_2, DAY_3))));
+                new RecordedHearingDayEstablishment(defendantA, "HMP New", null, List.of(DAY_3))));
         assertThat(recorded.getHearingDayCustodialEstablishments(), is(sortedByPersonThenDate(
                 details(defendantA, DAY_1, "HMP Old"),
-                details(defendantA, DAY_2, "HMP New"),
+                details(defendantA, DAY_2, "HMP Old"),
                 details(defendantA, DAY_3, "HMP New"),
                 details(defendantB, DAY_1, "HMP Sample"),
                 details(defendantB, DAY_2, "HMP Sample"),

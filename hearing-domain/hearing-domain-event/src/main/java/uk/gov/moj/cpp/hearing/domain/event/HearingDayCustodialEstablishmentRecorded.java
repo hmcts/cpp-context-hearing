@@ -19,8 +19,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * The custodial establishments resulted on {@code hearingDay} of a multi-day hearing.
  * <ul>
  * <li>{@code establishments}: what this share recorded. Each item carries its own
- * {@code hearingDates}: the shared day plus the later future days on which that person has not
- * been resulted yet.</li>
+ * {@code hearingDates}: the days after the shared day that are in the future and on which that
+ * person has not been resulted yet. The shared day itself is not included.</li>
  * <li>{@code hearingDayCustodialEstablishments}: the hearing's full state after this share, one
  * item per person per hearing date.</li>
  * </ul>

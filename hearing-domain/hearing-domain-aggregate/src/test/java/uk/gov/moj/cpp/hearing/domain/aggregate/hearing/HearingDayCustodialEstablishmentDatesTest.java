@@ -37,21 +37,21 @@ class HearingDayCustodialEstablishmentDatesTest {
     private final List<HearingDay> fourDays = List.of(day(DAY_3), day(DAY_1), day(DAY_4), day(DAY_2));
 
     @Test
-    void sharedDayAndEveryLaterDayThePersonWasNotResultedOnAreRecorded() {
+    void everyLaterDayThePersonWasNotResultedOnIsRecorded() {
         assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(fourDays, DAY_1, sharedForThePersonOn(DAY_1), TODAY),
-                contains(DAY_1, DAY_2, DAY_3, DAY_4));
+                contains(DAY_2, DAY_3, DAY_4));
     }
 
     @Test
     void laterDaysThePersonWasResultedOnAreSkippedAndLaterDaysStillRecorded() {
         assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(fourDays, DAY_1, sharedForThePersonOn(DAY_1, DAY_2), TODAY),
-                contains(DAY_1, DAY_3, DAY_4));
+                contains(DAY_3, DAY_4));
     }
 
     @Test
     void pastDaysBeforeTheSharedDayAreNotRecorded() {
         assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(fourDays, DAY_3, NOT_SHARED_FOR_THE_PERSON, DAY_2),
-                contains(DAY_3, DAY_4));
+                contains(DAY_4));
     }
 
     /**
@@ -62,13 +62,19 @@ class HearingDayCustodialEstablishmentDatesTest {
     @Test
     void futureDaysBeforeTheSharedDayAreNotRecorded() {
         assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(fourDays, DAY_3, NOT_SHARED_FOR_THE_PERSON, TODAY),
-                contains(DAY_3, DAY_4));
+                contains(DAY_4));
     }
 
+    /**
+     * The shared day itself is never recorded, whether or not the person is marked shared on it:
+     * only the days after it are. Sharing the last day therefore records nothing.
+     */
     @Test
-    void sharedDayIsRecordedEvenThoughThePersonIsMarkedSharedOnIt() {
+    void sharedDayItselfIsNotRecorded() {
         assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(fourDays, DAY_4, sharedForThePersonOn(DAY_4), TODAY),
-                contains(DAY_4));
+                empty());
+        assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(fourDays, DAY_4, NOT_SHARED_FOR_THE_PERSON, TODAY),
+                empty());
     }
 
     @Test
@@ -79,7 +85,8 @@ class HearingDayCustodialEstablishmentDatesTest {
 
     /**
      * A summer sitting at 23:30 UTC is already the next day in the UK (BST). The UK date is the
-     * one the clerk shares and Manage Hearing shows, so that is the date recorded.
+     * one the clerk shares and Manage Hearing shows, so the shared day is matched, and the later
+     * day recorded, by UK date.
      */
     @Test
     void sittingDaysAreTakenAsUkLocalDates() {
@@ -89,22 +96,16 @@ class HearingDayCustodialEstablishmentDatesTest {
                 HearingDay.hearingDay().withSittingDay(summerDay.plusDays(1).atTime(23, 30).atZone(UTC)).build());
 
         assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(days, summerDay.plusDays(1), NOT_SHARED_FOR_THE_PERSON, summerDay),
-                contains(summerDay.plusDays(1), summerDay.plusDays(2)));
+                contains(summerDay.plusDays(2)));
     }
 
     /**
-     * A past shared day (for example an amend, or a late share) is still recorded, but later days
-     * are recorded only when they are after today: today and earlier days are left as they are.
+     * When a past day is shared (for example a late share), later days are recorded only when they
+     * are after today: today and earlier days are left as they are.
      */
     @Test
     void laterDaysAreRecordedOnlyWhenInTheFuture() {
         assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(fourDays, DAY_1, NOT_SHARED_FOR_THE_PERSON, DAY_3),
-                contains(DAY_1, DAY_4));
-    }
-
-    @Test
-    void sharedDayIsRecordedEvenWhenItIsInThePast() {
-        assertThat(HearingDayCustodialEstablishmentDates.datesToRecord(fourDays, DAY_4, NOT_SHARED_FOR_THE_PERSON, DAY_4.plusDays(5)),
                 contains(DAY_4));
     }
 }

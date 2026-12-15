@@ -105,18 +105,20 @@ class HearingDayCustodialEstablishmentIT extends AbstractIT {
 
     /**
      * AC1 and AC5, end to end, for two defendants of one case. On day 1 one share gives each defendant
-     * a different custodial establishment; each one shows on day 1 and every later day for that
-     * defendant only. On day 2 a new establishment is shared for defendant A alone: A's day 2 and day 3
-     * change, A's day 1 stays, and defendant B's days are not touched. The days are read as Manage
+     * a different custodial establishment; each one is recorded on every later, unshared day for that
+     * defendant only, not on the shared day itself. On day 2 a new establishment is shared for
+     * defendant A alone: A's day 3 changes, A's day 2 (the shared day) keeps the day-1 value, and
+     * defendant B's days are not touched. On day 3, the last day, a new prison for each defendant
+     * changes nothing. The days are read as Manage
      * Hearing reads them, from {@code hearing.get.hearing}. Each share goes through
      * {@code hearing.share-days-results}, the results-shared processor and the new command.
      *
      * <p>Each share also publishes {@code public.hearing.hearing-day-custodial-establishment-recorded}
      * with the hearing's full state, the same rows the query returns: after day 2 that is still both
-     * defendants' three days, with A's day 2 and day 3 changed.
+     * defendants' day 2 and day 3, with only A's day 3 changed.
      */
     @Test
-    void eachDefendantsCustodialEstablishmentIsShownOnTheSharedDayAndEveryLaterDayUntilChanged() {
+    void eachDefendantsCustodialEstablishmentIsShownOnEveryLaterUnsharedDayUntilChanged() {
         final Map<UUID, List<UUID>> twoDefendantsWithOneOffenceEach = new HashMap<>();
         twoDefendantsWithOneOffenceEach.put(randomUUID(), asList(randomUUID()));
         twoDefendantsWithOneOffenceEach.put(randomUUID(), asList(randomUUID()));
@@ -133,10 +135,8 @@ class HearingDayCustodialEstablishmentIT extends AbstractIT {
         final UUID defendantB = defendants.get(1).getId();
 
         final List<HearingDayCustodialEstablishmentDetails> afterDay1 = List.of(
-                details(defendantA, DAY_1, PRISON),
                 details(defendantA, DAY_2, PRISON),
                 details(defendantA, DAY_3, PRISON),
-                details(defendantB, DAY_1, OTHER_PRISON),
                 details(defendantB, DAY_2, OTHER_PRISON),
                 details(defendantB, DAY_3, OTHER_PRISON));
         shareDayAndExpect(afterDay1, DAY_1,
@@ -144,21 +144,27 @@ class HearingDayCustodialEstablishmentIT extends AbstractIT {
                 withPrisonResult(caseTarget(orderDate, DAY_1, defendants.get(1)), prisonResultDefinition, OTHER_PRISON));
 
         // Defendant B is not in the day-2 share, and is still in the full state.
-        shareDayAndExpect(List.of(
-                        details(defendantA, DAY_1, PRISON),
-                        details(defendantA, DAY_2, THIRD_PRISON),
-                        details(defendantA, DAY_3, THIRD_PRISON),
-                        details(defendantB, DAY_1, OTHER_PRISON),
-                        details(defendantB, DAY_2, OTHER_PRISON),
-                        details(defendantB, DAY_3, OTHER_PRISON)),
+        final List<HearingDayCustodialEstablishmentDetails> afterDay2 = List.of(
+                details(defendantA, DAY_2, PRISON),
+                details(defendantA, DAY_3, THIRD_PRISON),
+                details(defendantB, DAY_2, OTHER_PRISON),
+                details(defendantB, DAY_3, OTHER_PRISON));
+        shareDayAndExpect(afterDay2,
                 DAY_2, withPrisonResult(caseTarget(orderDate, DAY_2, defendants.get(0)), prisonResultDefinition, THIRD_PRISON));
+
+        // Day 3 is the last day: a new prison for each defendant on it changes nothing, because the shared
+        // day itself is not recorded and there is no later day.
+        shareDayAndExpect(afterDay2, DAY_3,
+                withPrisonResult(caseTarget(orderDate, DAY_3, defendants.get(0)), prisonResultDefinition, PRISON),
+                withPrisonResult(caseTarget(orderDate, DAY_3, defendants.get(1)), prisonResultDefinition, THIRD_PRISON));
     }
 
     /**
      * AC5, application route: a non-standalone application (it has a linked case) whose linked-case
      * offence is resulted with a prison prompt on day 1. The establishment is recorded for the
-     * application's subject (its {@code subject.id}) on day 1 and every later day. A different prison
-     * shared on day 2 then updates day 2 and day 3 and leaves day 1 as it was.
+     * application's subject (its {@code subject.id}) on every later day, not on day 1 itself. A
+     * different prison shared on day 2 then updates day 3 only; day 2, the shared day, keeps the
+     * day-1 value. A third prison shared on day 3, the last day, changes nothing.
      *
      * <p>Each share also publishes {@code public.hearing.hearing-day-custodial-establishment-recorded}
      * with the hearing id and the hearing's full state, in the query's item shape.
@@ -171,18 +177,22 @@ class HearingDayCustodialEstablishmentIT extends AbstractIT {
         final UUID subjectId = initiateHearingCommand.getHearing().getCourtApplications().get(0).getSubject().getId();
 
         shareDayAndExpect(List.of(
-                        details(subjectId, DAY_1, PRISON),
                         details(subjectId, DAY_2, PRISON),
                         details(subjectId, DAY_3, PRISON)),
                 DAY_1, withPrisonResult(saveDraftResultCommandTemplateWithApplicationAndOffence(initiateHearingCommand, orderDate, DAY_1).getTarget(),
                         prisonResultDefinition, PRISON));
 
-        shareDayAndExpect(List.of(
-                        details(subjectId, DAY_1, PRISON),
-                        details(subjectId, DAY_2, OTHER_PRISON),
-                        details(subjectId, DAY_3, OTHER_PRISON)),
+        final List<HearingDayCustodialEstablishmentDetails> afterDay2 = List.of(
+                details(subjectId, DAY_2, PRISON),
+                details(subjectId, DAY_3, OTHER_PRISON));
+        shareDayAndExpect(afterDay2,
                 DAY_2, withPrisonResult(saveDraftResultCommandTemplateWithApplicationAndOffence(initiateHearingCommand, orderDate, DAY_2).getTarget(),
                         prisonResultDefinition, OTHER_PRISON));
+
+        // Day 3 is the last day: a new prison on it changes nothing.
+        shareDayAndExpect(afterDay2,
+                DAY_3, withPrisonResult(saveDraftResultCommandTemplateWithApplicationAndOffence(initiateHearingCommand, orderDate, DAY_3).getTarget(),
+                        prisonResultDefinition, THIRD_PRISON));
     }
 
     /**
@@ -200,7 +210,6 @@ class HearingDayCustodialEstablishmentIT extends AbstractIT {
         shareDayAndExpect(List.of(), DAY_1, withoutCustodialEstablishment(caseTarget(orderDate, DAY_1, defendant), prisonResultDefinition));
 
         final List<HearingDayCustodialEstablishmentDetails> afterDay2 = List.of(
-                details(defendant.getId(), DAY_2, PRISON),
                 details(defendant.getId(), DAY_3, PRISON));
         shareDayAndExpect(afterDay2, DAY_2, withPrisonResult(caseTarget(orderDate, DAY_2, defendant), prisonResultDefinition, PRISON));
 
