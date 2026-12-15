@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import javax.jms.JMSException;
 import javax.jms.MessageProducer;
 import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
@@ -39,11 +40,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import org.junit.jupiter.api.Test;
 
 /**
- * Extending a hearing with an application appends to two streams: hearing.events.hearing-extended on the
- * hearing and hearing.events.registered-hearing-against-application on the application. Both listeners insert
- * the same ha_hearing_application row, and the framework only serialises events within a single stream, so the
- * two inserts can overlap. Neither may fail on pk_ha_hearing_application: a hearing-extended taken from the
- * event buffer is not retried, which leaves the hearing's view store stuck.
+ * One extend-hearing command raises two events on two different streams: hearing.events.hearing-extended
+ * (on the hearing stream) and hearing.events.registered-hearing-against-application (on the application
+ * stream). Both listeners insert the same ha_hearing_application row, and the framework only serialises
+ * events within a single stream, so the two inserts can overlap. Neither may fail on
+ * pk_ha_hearing_application: a hearing-extended taken from the event buffer is not retried, which leaves
+ * the hearing's view store stuck.
  *
  * The overlap is a matter of timing, so several hearings are each extended with a burst of breach applications.
  */
@@ -94,7 +96,7 @@ public class ExtendHearingConcurrentApplicationsIT extends AbstractIT {
         return hearingId;
     }
 
-    private List<UUID> extendWithBreachApplications(final UUID hearingId) throws JsonProcessingException {
+    private List<UUID> extendWithBreachApplications(final UUID hearingId) throws JsonProcessingException, JMSException {
         final List<UUID> applicationIds = Stream.generate(UUID::randomUUID).limit(APPLICATIONS_PER_HEARING).toList();
         final JsonArrayBuilder breachedApplications = createArrayBuilder();
         applicationIds.forEach(id -> breachedApplications.add(id.toString()));
@@ -104,13 +106,13 @@ public class ExtendHearingConcurrentApplicationsIT extends AbstractIT {
         for (final UUID applicationId : applicationIds) {
             extensions.add(extension(hearingId, applicationId));
         }
-        final MessageProducer producer = getPublicTopicInstance().createProducer();
-
-        publish(producer, BREACH_APPLICATIONS_TO_BE_ADDED, createObjectBuilder()
-                .add("hearingId", hearingId.toString())
-                .add("breachedApplications", breachedApplications)
-                .build());
-        extensions.forEach(extension -> publish(producer, HEARING_EXTENDED, extension));
+        try (final MessageProducer producer = getPublicTopicInstance().createProducer()) {
+            publish(producer, BREACH_APPLICATIONS_TO_BE_ADDED, createObjectBuilder()
+                    .add("hearingId", hearingId.toString())
+                    .add("breachedApplications", breachedApplications)
+                    .build());
+            extensions.forEach(extension -> publish(producer, HEARING_EXTENDED, extension));
+        }
 
         return applicationIds;
     }
