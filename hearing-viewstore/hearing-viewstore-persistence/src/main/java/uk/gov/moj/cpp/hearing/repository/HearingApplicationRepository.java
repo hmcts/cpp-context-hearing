@@ -2,17 +2,15 @@ package uk.gov.moj.cpp.hearing.repository;
 
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplication;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplicationKey;
-import uk.gov.moj.cpp.hearing.persist.entity.ha.Target;
 
 import java.util.List;
 import java.util.UUID;
-
-import javax.transaction.Transactional;
 
 import org.apache.deltaspike.data.api.AbstractEntityRepository;
 import org.apache.deltaspike.data.api.Query;
 import org.apache.deltaspike.data.api.QueryParam;
 import org.apache.deltaspike.data.api.Repository;
+import org.apache.deltaspike.jpa.api.transaction.Transactional;
 
 
 @Repository(forEntity = HearingApplication.class)

@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.UUID;
 
 import javax.inject.Inject;
-
 import org.apache.deltaspike.testcontrol.api.junit.CdiTestRunner;
 import org.junit.Before;
 import org.junit.BeforeClass;
