@@ -10,6 +10,7 @@ import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithDefaults;
 
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
+import uk.gov.moj.cpp.hearing.repository.HearingDayCustodialEstablishmentRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 
 import java.util.UUID;
@@ -29,6 +30,9 @@ public class HearingUnallocatedEventListenerTest {
     @Mock
     private PtphDetailRemovalService ptphDetailRemovalService;
 
+    @Mock
+    private HearingDayCustodialEstablishmentRepository custodialEstablishmentRepository;
+
     @InjectMocks
     private HearingUnallocatedEventListener hearingUnallocatedEventListener;
 
@@ -45,6 +49,7 @@ public class HearingUnallocatedEventListenerTest {
 
         verify(hearingRepository).remove(hearing);
         verify(ptphDetailRemovalService).removeFor(hearingId);
+        verify(custodialEstablishmentRepository).deleteByHearingId(hearingId);
     }
 
     @Test
@@ -60,5 +65,6 @@ public class HearingUnallocatedEventListenerTest {
 
         verify(hearingRepository, never()).remove(hearing);
         verify(ptphDetailRemovalService, never()).removeFor(any());
+        verify(custodialEstablishmentRepository, never()).deleteByHearingId(any());
     }
 }

@@ -247,4 +247,8 @@ subscriptions_descriptor:
         - name: public.hearing.hearing-breach-applications-added
           schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/public.hearing.hearing-breach-applications-added.json
 
+        # Per-day custodial establishments recorded on a multi-day hearing share
+        - name: public.hearing.hearing-day-custodial-establishment-recorded
+          schema_uri: http://cpp.moj.gov.uk/hearing/json/schema/event/public.hearing.hearing-day-custodial-establishment-recorded.json
+
       event_source_name: public.event.source

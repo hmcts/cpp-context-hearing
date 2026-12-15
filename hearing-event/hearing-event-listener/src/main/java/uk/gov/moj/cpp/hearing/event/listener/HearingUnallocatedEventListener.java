@@ -6,6 +6,7 @@ import uk.gov.justice.services.core.annotation.Handles;
 import uk.gov.justice.services.core.annotation.ServiceComponent;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
+import uk.gov.moj.cpp.hearing.repository.HearingDayCustodialEstablishmentRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 
 import java.util.UUID;
@@ -28,6 +29,9 @@ public class HearingUnallocatedEventListener {
     @Inject
     private PtphDetailRemovalService ptphDetailRemovalService;
 
+    @Inject
+    private HearingDayCustodialEstablishmentRepository custodialEstablishmentRepository;
+
     @Handles(HEARING_EVENT_HEARING_UNALLOCATED)
     public void hearingUnallocated(final JsonEnvelope event) {
 
@@ -42,6 +46,7 @@ public class HearingUnallocatedEventListener {
         if (hearing != null) {
             hearingRepository.remove(hearing);
             ptphDetailRemovalService.removeFor(hearingId);
+            custodialEstablishmentRepository.deleteByHearingId(hearingId);
         }
     }
 }

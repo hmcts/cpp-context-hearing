@@ -51,6 +51,8 @@ public class HearingAggregateMomento implements Serializable {
     private Map<LocalDate, Map<UUID, Target2>> multiDaySavedTargets = new HashMap<>();
     private Map<LocalDate, Map<UUID, CompletedResultLineStatus>> multiDayCompletedResultLinesStatus = new HashMap<>();
     private Map<LocalDate, Boolean> isHearingDayPreviouslyShared = new HashMap<>();
+    // Current custodial establishment per person (case defendant id or application subject id) per hearing date.
+    private Map<UUID, Map<LocalDate, String>> hearingDayCustodialEstablishments = new HashMap<>();
 
     private  List<UUID> breachApplicationsToBeAdded;
 
@@ -225,6 +227,20 @@ public class HearingAggregateMomento implements Serializable {
 
     public Map<LocalDate, Map<UUID, CompletedResultLineStatus>> getMultiDayCompletedResultLinesStatus() {
         return multiDayCompletedResultLinesStatus;
+    }
+
+    public Map<UUID, Map<LocalDate, String>> getHearingDayCustodialEstablishments() {
+        return hearingDayCustodialEstablishments;
+    }
+
+    /**
+     * The per-day custodial establishments only ever describe this hearing, so they go when the
+     * hearing does. Mirrors the listeners deleting the {@code ha_hearing_day_custodial_establishment}
+     * rows: if the stream is later revived by another initiated event, the next share must not write
+     * the old rows back.
+     */
+    public void clearHearingDayCustodialEstablishments() {
+        hearingDayCustodialEstablishments.clear();
     }
 
     public Map<LocalDate, Boolean> getIsHearingDayPreviouslyShared() {

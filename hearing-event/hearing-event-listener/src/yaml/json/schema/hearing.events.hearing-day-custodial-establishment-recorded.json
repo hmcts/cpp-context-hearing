@@ -11,7 +11,6 @@
     },
     "establishments": {
       "type": "array",
-      "minItems": 1,
       "items": {
         "type": "object",
         "properties": {
@@ -39,12 +38,38 @@
         ],
         "additionalProperties": false
       }
+    },
+    "hearingDayCustodialEstablishments": {
+      "description": "The hearing's full state after this share: one item per person per hearing date.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+          },
+          "hearingDate": {
+            "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/datePattern"
+          },
+          "establishment": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "personId",
+          "hearingDate",
+          "establishment"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
     "hearingId",
     "hearingDay",
-    "establishments"
+    "establishments",
+    "hearingDayCustodialEstablishments"
   ],
   "additionalProperties": false
 }

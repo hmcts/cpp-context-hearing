@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.hearing.query.view.response.hearingresponse;
 
+import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
@@ -11,7 +12,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * The custodial establishment of a person (case defendant id, or application subject id) on one
  * day of a multi-day hearing, as shown by Manage Hearing for that day.
  */
-public class HearingDayCustodialEstablishmentDetails {
+public class HearingDayCustodialEstablishmentDetails implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private final UUID personId;
     private final LocalDate hearingDate;

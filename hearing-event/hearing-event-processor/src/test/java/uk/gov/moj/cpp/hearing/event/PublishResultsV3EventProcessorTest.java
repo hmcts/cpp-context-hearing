@@ -189,6 +189,8 @@ public class PublishResultsV3EventProcessorTest {
         assertThat(establishment.getString("personId"), is(defendant.getId().toString()));
         assertThat(establishment.getString("establishment"), is(PRISON));
         assertThat(establishment.containsKey("applicationId"), is(false));
+        // The public event then comes from the recorded event, not from this processor.
+        assertThat(publicEstablishmentRecordedPayload().isPresent(), is(false));
     }
 
     /**
@@ -287,7 +289,7 @@ public class PublishResultsV3EventProcessorTest {
 
         shareResults(resultsSharedV3);
 
-        assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertRecordedWithNoEstablishment(resultsSharedV3);
     }
 
     @Test
@@ -310,7 +312,7 @@ public class PublishResultsV3EventProcessorTest {
 
         shareResults(resultsSharedV3);
 
-        assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertRecordedWithNoEstablishment(resultsSharedV3);
     }
 
     /**
@@ -324,7 +326,7 @@ public class PublishResultsV3EventProcessorTest {
 
         shareResults(resultsSharedV3);
 
-        assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertRecordedWithNoEstablishment(resultsSharedV3);
     }
 
     @Test
@@ -336,6 +338,7 @@ public class PublishResultsV3EventProcessorTest {
         shareResults(resultsSharedV3);
 
         assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertThat(publicEstablishmentRecordedPayload().isPresent(), is(false));
     }
 
     /**
@@ -410,7 +413,7 @@ public class PublishResultsV3EventProcessorTest {
 
         shareResults(resultsSharedV3);
 
-        assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertRecordedWithNoEstablishment(resultsSharedV3);
     }
 
     /**
@@ -432,7 +435,7 @@ public class PublishResultsV3EventProcessorTest {
 
         shareResults(resultsSharedV3);
 
-        assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertRecordedWithNoEstablishment(resultsSharedV3);
     }
 
     @Test
@@ -444,6 +447,7 @@ public class PublishResultsV3EventProcessorTest {
         shareResults(resultsSharedV3);
 
         assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertThat(publicEstablishmentRecordedPayload().isPresent(), is(false));
     }
 
     /**
@@ -459,7 +463,7 @@ public class PublishResultsV3EventProcessorTest {
 
         shareResults(resultsSharedV3);
 
-        assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertRecordedWithNoEstablishment(resultsSharedV3);
     }
 
     @Test
@@ -473,7 +477,20 @@ public class PublishResultsV3EventProcessorTest {
 
         shareResults(resultsSharedV3);
 
-        assertThat(recordedCustodialEstablishmentPayload().isPresent(), is(false));
+        assertRecordedWithNoEstablishment(resultsSharedV3);
+    }
+
+    /**
+     * A multi-day share with no establishment still sends the record command, with an empty list,
+     * so the recorded event and the public event raised from it carry the hearing's full state.
+     * This processor never raises the public event itself.
+     */
+    private void assertRecordedWithNoEstablishment(final ResultsSharedV3 resultsSharedV3) {
+        final JsonObject payload = recordedCustodialEstablishmentPayload().orElseThrow();
+        assertThat(payload.getString("hearingId"), is(resultsSharedV3.getHearing().getId().toString()));
+        assertThat(payload.getString("hearingDay"), is(resultsSharedV3.getHearingDay().toString()));
+        assertThat(payload.getJsonArray("establishments").isEmpty(), is(true));
+        assertThat(publicEstablishmentRecordedPayload().isPresent(), is(false));
     }
 
     private void assertSubjectRecorded(final UUID subjectId, final UUID applicationId) {
@@ -550,15 +567,27 @@ public class PublishResultsV3EventProcessorTest {
      * The payload of the record command, checking that the share sent it at most once.
      */
     private Optional<JsonObject> recordedCustodialEstablishmentPayload() {
+        return sentAtMostOnce("hearing.command.record-hearing-day-custodial-establishment");
+    }
+
+    /**
+     * The payload of the public event, if this processor sent one (it must not: the event comes
+     * from the recorded event).
+     */
+    private Optional<JsonObject> publicEstablishmentRecordedPayload() {
+        return sentAtMostOnce("public.hearing.hearing-day-custodial-establishment-recorded");
+    }
+
+    private Optional<JsonObject> sentAtMostOnce(final String name) {
         final List<JsonObject> payloads = mockingDetails(sender).getInvocations().stream()
                 .filter(invocation -> "send".equals(invocation.getMethod().getName()))
                 .map(invocation -> invocation.getArgument(0))
                 .filter(JsonEnvelope.class::isInstance)
                 .map(JsonEnvelope.class::cast)
-                .filter(envelope -> "hearing.command.record-hearing-day-custodial-establishment".equals(envelope.metadata().name()))
+                .filter(envelope -> name.equals(envelope.metadata().name()))
                 .map(JsonEnvelope::payloadAsJsonObject)
                 .toList();
-        assertThat("one record command per share at most", payloads.size() <= 1, is(true));
+        assertThat("one " + name + " per share at most", payloads.size() <= 1, is(true));
         return payloads.stream().findFirst();
     }
 

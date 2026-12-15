@@ -88,7 +88,7 @@ class HearingDayCustodialEstablishmentCommandHandlerTest {
     }
 
     @Test
-    void recordsEstablishmentForTheSharedDayAndLaterDays() throws EventStreamException {
+    void recordsEstablishmentForTheLaterDaysButNotTheSharedDay() throws EventStreamException {
         final JsonEnvelope command = JsonEnvelope.envelopeFrom(
                 metadataWithRandomUUID("hearing.command.record-hearing-day-custodial-establishment"),
                 createObjectBuilder()
@@ -109,8 +109,9 @@ class HearingDayCustodialEstablishmentCommandHandlerTest {
         final JsonObject payload = appended.get(0).payloadAsJsonObject();
         assertThat(payload.getString("hearingId"), is(hearingId.toString()));
         assertThat(payload.getString("hearingDay"), is(DAY_1.toString()));
-        assertThat(payload.getJsonArray("establishments").getJsonObject(0).getJsonArray("hearingDates").getString(0), is(DAY_1.toString()));
-        assertThat(payload.getJsonArray("establishments").getJsonObject(0).getJsonArray("hearingDates").getString(1), is(DAY_2.toString()));
+        // The shared day (day 1) itself is not recorded: only the later day is.
+        assertThat(payload.getJsonArray("establishments").getJsonObject(0).getJsonArray("hearingDates").size(), is(1));
+        assertThat(payload.getJsonArray("establishments").getJsonObject(0).getJsonArray("hearingDates").getString(0), is(DAY_2.toString()));
         assertThat(payload.getJsonArray("establishments").getJsonObject(0).getString("personId"), is(personId.toString()));
         assertThat(payload.getJsonArray("establishments").getJsonObject(0).getString("establishment"), is("HMP Example"));
     }

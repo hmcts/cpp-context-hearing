@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "http://cpp.moj.gov.uk/hearing/json/schema/event/public.hearing.hearing-day-custodial-establishment-recorded.json",
+  "description": "Raised on every results share of a multi-day hearing. hearingDayCustodialEstablishments is the hearing's full current state, not only what the share changed: one item per person (case defendant id or application subject id) per hearing date, in the shape the hearing query returns. It is left out when no custodial establishment has been recorded on the hearing.",
+  "type": "object",
+  "properties": {
+    "hearingId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "hearingDayCustodialEstablishments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+          },
+          "hearingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "establishment": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "personId",
+          "hearingDate",
+          "establishment"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "hearingId"
+  ],
+  "additionalProperties": false
+}

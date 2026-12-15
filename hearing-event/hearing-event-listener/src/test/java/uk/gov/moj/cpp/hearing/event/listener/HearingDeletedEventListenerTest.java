@@ -16,6 +16,7 @@ import uk.gov.justice.services.messaging.Envelope;
 import uk.gov.moj.cpp.hearing.domain.event.CourtApplicationHearingDeleted;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.ProsecutionCase;
+import uk.gov.moj.cpp.hearing.repository.HearingDayCustodialEstablishmentRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 import uk.gov.moj.cpp.hearing.repository.ProsecutionCaseRepository;
 
@@ -40,6 +41,9 @@ public class HearingDeletedEventListenerTest {
 
     @Mock
     private PtphDetailRemovalService ptphDetailRemovalService;
+
+    @Mock
+    private HearingDayCustodialEstablishmentRepository custodialEstablishmentRepository;
 
     @InjectMocks
     private HearingDeletedEventListener hearingDeletedEventListener;
@@ -156,6 +160,8 @@ public class HearingDeletedEventListenerTest {
                 .build()));
 
         verify(ptphDetailRemovalService).removeFor(hearingId);
+
+        verify(custodialEstablishmentRepository).deleteByHearingId(hearingId);
     }
 
     @Test
@@ -169,6 +175,8 @@ public class HearingDeletedEventListenerTest {
                 .build()));
 
         verify(ptphDetailRemovalService).removeFor(hearingId);
+
+        verify(custodialEstablishmentRepository).deleteByHearingId(hearingId);
     }
 
     /**
@@ -191,6 +199,8 @@ public class HearingDeletedEventListenerTest {
         hearingDeletedEventListener.processCourtApplicationDeleted(envelope);
 
         verify(ptphDetailRemovalService).removeFor(hearingId);
+
+        verify(custodialEstablishmentRepository).deleteByHearingId(hearingId);
         verify(hearingRepository).remove(hearing);
     }
 
@@ -206,6 +216,8 @@ public class HearingDeletedEventListenerTest {
                 .build()));
 
         verify(ptphDetailRemovalService, never()).removeFor(any());
+
+        verify(custodialEstablishmentRepository, never()).deleteByHearingId(any());
     }
 
     /** And on the BDF path. */
@@ -221,6 +233,8 @@ public class HearingDeletedEventListenerTest {
                 .build()));
 
         verify(ptphDetailRemovalService, never()).removeFor(any());
+
+        verify(custodialEstablishmentRepository, never()).deleteByHearingId(any());
     }
 
     /**
@@ -242,6 +256,8 @@ public class HearingDeletedEventListenerTest {
         hearingDeletedEventListener.processCourtApplicationDeleted(envelope);
 
         verify(ptphDetailRemovalService, never()).removeFor(any());
+
+        verify(custodialEstablishmentRepository, never()).deleteByHearingId(any());
     }
 
 }

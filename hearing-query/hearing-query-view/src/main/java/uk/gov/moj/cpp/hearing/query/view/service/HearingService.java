@@ -797,14 +797,7 @@ public class HearingService {
         if (rows.isEmpty()) {
             return;
         }
-        final uk.gov.justice.core.courts.Hearing hearing = hearingDetailsResponse.getHearing();
-        final Set<UUID> personIds = Stream.concat(
-                        ofNullable(hearing.getProsecutionCases()).stream().flatMap(Collection::stream)
-                                .flatMap(prosecutionCase -> prosecutionCase.getDefendants().stream())
-                                .map(uk.gov.justice.core.courts.Defendant::getId),
-                        ofNullable(hearing.getCourtApplications()).stream().flatMap(Collection::stream)
-                                .map(courtApplication -> courtApplication.getSubject().getId()))
-                .collect(toSet());
+        final Set<UUID> personIds = personIdsOf(hearingDetailsResponse.getHearing());
         final List<HearingDayCustodialEstablishmentDetails> establishments = rows.stream()
                 .filter(row -> personIds.contains(row.getId().getPersonId()))
                 .map(row -> new HearingDayCustodialEstablishmentDetails(row.getId().getPersonId(), row.getId().getHearingDate(), row.getEstablishment()))
@@ -814,6 +807,20 @@ public class HearingService {
         if (!establishments.isEmpty()) {
             hearingDetailsResponse.setHearingDayCustodialEstablishments(establishments);
         }
+    }
+
+    /**
+     * The people a hearing response holds: the defendants of its prosecution cases and the subjects
+     * of its applications.
+     */
+    private static Set<UUID> personIdsOf(final uk.gov.justice.core.courts.Hearing hearing) {
+        return Stream.concat(
+                        ofNullable(hearing.getProsecutionCases()).stream().flatMap(Collection::stream)
+                                .flatMap(prosecutionCase -> prosecutionCase.getDefendants().stream())
+                                .map(uk.gov.justice.core.courts.Defendant::getId),
+                        ofNullable(hearing.getCourtApplications()).stream().flatMap(Collection::stream)
+                                .map(courtApplication -> courtApplication.getSubject().getId()))
+                .collect(toSet());
     }
 
     private Optional<ApplicationStatus> getApplicationStatus(final List<ApplicationWithStatus> applicationWithStatuses, final String applicationId) {
@@ -1285,8 +1292,24 @@ public class HearingService {
         }
 
         payload.setHearing(buildHearingWithoutProsecutionCases(payload.getHearing()));
+        retainHearingDayCustodialEstablishmentsOfPeopleIn(payload);
 
         return payload;
+    }
+
+    /**
+     * Once the prosecution cases are removed, their defendants are no longer in the response, so
+     * their per-day custodial establishments are dropped too. Left absent when none remains.
+     */
+    private static void retainHearingDayCustodialEstablishmentsOfPeopleIn(final HearingDetailsResponse payload) {
+        if (isNull(payload.getHearingDayCustodialEstablishments())) {
+            return;
+        }
+        final Set<UUID> personIds = personIdsOf(payload.getHearing());
+        final List<HearingDayCustodialEstablishmentDetails> establishments = payload.getHearingDayCustodialEstablishments().stream()
+                .filter(establishment -> personIds.contains(establishment.getPersonId()))
+                .toList();
+        payload.setHearingDayCustodialEstablishments(establishments.isEmpty() ? null : establishments);
     }
 
     private uk.gov.justice.core.courts.Hearing buildHearingWithoutProsecutionCases(final uk.gov.justice.core.courts.Hearing hearing) {

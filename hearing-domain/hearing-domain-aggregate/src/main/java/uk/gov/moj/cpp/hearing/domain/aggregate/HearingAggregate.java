@@ -207,11 +207,13 @@ import uk.gov.moj.cpp.hearing.domain.event.result.SaveDraftResultFailed;
 import uk.gov.moj.cpp.hearing.domain.event.result.ShareResultsFailed;
 import uk.gov.moj.cpp.hearing.eventlog.HearingEvent;
 import uk.gov.moj.cpp.hearing.nows.events.PendingNowsRequested;
+import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDayCustodialEstablishmentDetails;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -242,7 +244,7 @@ public class HearingAggregate implements Aggregate {
     // null delegate and NPE on the first PTPH command. A changed id makes the framework discard
     // such a snapshot and rebuild from the event stream instead.
     // Bumped again for draftBookingReferences (LPT-2617), for the same reason.
-    private static final long serialVersionUID = -6059812881894748594L;
+    private static final long serialVersionUID = -6059812881894748595L;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HearingAggregate.class);
 
@@ -471,6 +473,7 @@ public class HearingAggregate implements Aggregate {
                 when(HearingBreachApplicationsAdded.class).apply(this::handleBreachApplicationsAdded),
                 when(HearingBreachApplicationsToBeAddedReceived.class).apply(this::handleBreachApplicationsToBeAddedReceived),
                 when(ApplicationFinalisedOnTargetUpdated.class).apply(resultsSharedDelegate::handleApplicationFinalisedOnTargetUpdated),
+                when(HearingDayCustodialEstablishmentRecorded.class).apply(this::handleHearingDayCustodialEstablishmentRecorded),
                 otherwiseDoNothing()
         );
 
@@ -1494,7 +1497,9 @@ public class HearingAggregate implements Aggregate {
     /**
      * Records the custodial establishments resulted on {@code hearingDay} of a multi-day hearing.
      * For each person, the days are that day plus every later future day on which the person has
-     * not been resulted yet. A rejected command never throws: it is turned into
+     * not been resulted yet. The event also carries the hearing's full state after this share (the
+     * earlier values with these days overwritten), so it is raised even when the share recorded no
+     * establishment. A rejected command never throws: it is turned into
      * {@code hearing.hearing-change-ignored}, like the other hearing commands.
      */
     public Stream<Object> recordHearingDayCustodialEstablishment(final UUID hearingId,
@@ -1514,7 +1519,42 @@ public class HearingAggregate implements Aggregate {
                                 this.momento.getHearing().getHearingDays(), hearingDay, day -> isSharedForThePerson(day, establishment))))
                 .toList();
 
-        return this.apply(Stream.of(new HearingDayCustodialEstablishmentRecorded(hearingId, hearingDay, recorded)));
+        final Map<UUID, Map<LocalDate, String>> state = copyOf(this.momento.getHearingDayCustodialEstablishments());
+        mergeInto(state, recorded);
+
+        return this.apply(Stream.of(new HearingDayCustodialEstablishmentRecorded(hearingId, hearingDay, recorded, toDetails(state))));
+    }
+
+    private void handleHearingDayCustodialEstablishmentRecorded(final HearingDayCustodialEstablishmentRecorded recorded) {
+        final Map<UUID, Map<LocalDate, String>> state = this.momento.getHearingDayCustodialEstablishments();
+        state.clear();
+        recorded.getHearingDayCustodialEstablishments().forEach(details -> state
+                .computeIfAbsent(details.getPersonId(), personId -> new HashMap<>())
+                .put(details.getHearingDate(), details.getEstablishment()));
+    }
+
+    private static Map<UUID, Map<LocalDate, String>> copyOf(final Map<UUID, Map<LocalDate, String>> state) {
+        final Map<UUID, Map<LocalDate, String>> copy = new HashMap<>();
+        state.forEach((personId, days) -> copy.put(personId, new HashMap<>(days)));
+        return copy;
+    }
+
+    private static void mergeInto(final Map<UUID, Map<LocalDate, String>> state, final List<RecordedHearingDayEstablishment> recorded) {
+        recorded.forEach(establishment -> establishment.getHearingDates().forEach(date -> state
+                .computeIfAbsent(establishment.getPersonId(), personId -> new HashMap<>())
+                .put(date, establishment.getEstablishment())));
+    }
+
+    /**
+     * One item per person per date, ordered by person then date so the event is stable.
+     */
+    private static List<HearingDayCustodialEstablishmentDetails> toDetails(final Map<UUID, Map<LocalDate, String>> state) {
+        return state.entrySet().stream()
+                .flatMap(person -> person.getValue().entrySet().stream()
+                        .map(day -> new HearingDayCustodialEstablishmentDetails(person.getKey(), day.getKey(), day.getValue())))
+                .sorted(Comparator.comparing(HearingDayCustodialEstablishmentDetails::getPersonId)
+                        .thenComparing(HearingDayCustodialEstablishmentDetails::getHearingDate))
+                .toList();
     }
 
     /**

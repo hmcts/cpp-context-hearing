@@ -10,10 +10,11 @@ import java.util.function.Predicate;
 
 /**
  * Works out the days a custodial establishment resulted for one person on a hearing day applies
- * to: the shared day itself, plus every later day of the hearing that is in the future (after
- * today) and on which that person has not been resulted yet. Days before the shared day are never
- * taken (AC2), nor are days that are today or in the past, or on which the person was already
- * resulted. Stateless, so it adds nothing to the aggregate's serialised form.
+ * to: every day of the hearing after the shared day that is in the future (after today) and on
+ * which that person has not been resulted yet. The shared day itself is not taken, so a row an
+ * earlier share wrote for it is kept. Days before the shared day are never taken (AC2), nor are
+ * days that are today or in the past, or on which the person was already resulted. Stateless, so
+ * it adds nothing to the aggregate's serialised form.
  */
 public final class HearingDayCustodialEstablishmentDates {
 
@@ -56,8 +57,7 @@ public final class HearingDayCustodialEstablishmentDates {
                 .toList();
 
         return sittingDates.stream()
-                .filter(date -> date.equals(sharedDay)
-                        || (date.isAfter(sharedDay) && date.isAfter(today) && !sharedForThePerson.test(date)))
+                .filter(date -> date.isAfter(sharedDay) && date.isAfter(today) && !sharedForThePerson.test(date))
                 .toList();
     }
 }

@@ -9,6 +9,7 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.hearing.domain.event.CourtApplicationHearingDeleted;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.ProsecutionCase;
+import uk.gov.moj.cpp.hearing.repository.HearingDayCustodialEstablishmentRepository;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
 import uk.gov.moj.cpp.hearing.repository.ProsecutionCaseRepository;
 
@@ -37,6 +38,9 @@ public class HearingDeletedEventListener {
     @Inject
     private PtphDetailRemovalService ptphDetailRemovalService;
 
+    @Inject
+    private HearingDayCustodialEstablishmentRepository custodialEstablishmentRepository;
+
     @Handles(HEARING_EVENT_HEARING_DELETED)
     public void hearingDeleted(final JsonEnvelope event) {
 
@@ -51,6 +55,7 @@ public class HearingDeletedEventListener {
         if (hearing != null) {
             hearingRepository.remove(hearing);
             ptphDetailRemovalService.removeFor(hearingId);
+            custodialEstablishmentRepository.deleteByHearingId(hearingId);
         }
     }
 
@@ -72,6 +77,7 @@ public class HearingDeletedEventListener {
         if (hearing != null) {
             hearingRepository.remove(hearing);
             ptphDetailRemovalService.removeFor(hearingId);
+            custodialEstablishmentRepository.deleteByHearingId(hearingId);
         }
     }
 
@@ -83,6 +89,7 @@ public class HearingDeletedEventListener {
         if (Objects.nonNull(hearingToBeDeleted)) {
             hearingRepository.remove(hearingToBeDeleted);
             ptphDetailRemovalService.removeFor(hearingId);
+            custodialEstablishmentRepository.deleteByHearingId(hearingId);
         }
     }
 }

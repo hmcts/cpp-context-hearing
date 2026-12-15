@@ -619,6 +619,7 @@ public class HearingDelegate implements Serializable {
     public void handleHearingMarkedAsDuplicate() {
         this.momento.setDuplicate(true);
         this.momento.clearPtphDetail();
+        this.momento.clearHearingDayCustodialEstablishments();
     }
 
 
@@ -777,6 +778,7 @@ public class HearingDelegate implements Serializable {
     public void handleHearingDeleted() {
         this.momento.setDeleted(true);
         this.momento.clearPtphDetail();
+        this.momento.clearHearingDayCustodialEstablishments();
     }
 
     public void handleHearingUnallocated(final HearingUnallocated hearingUnallocated) {
@@ -787,6 +789,7 @@ public class HearingDelegate implements Serializable {
         }
         this.momento.setDeleted(true);
         this.momento.clearPtphDetail();
+        this.momento.clearHearingDayCustodialEstablishments();
         final Set<UUID> offencesToBeRemoved = new HashSet<>(
                 Optional.ofNullable(hearingUnallocated.getOffenceIds())
                         .orElse(Collections.emptyList())
