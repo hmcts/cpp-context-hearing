@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.UUID;
 
 import javax.inject.Inject;
-
 import org.apache.deltaspike.testcontrol.api.junit.CdiTestRunner;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -50,7 +49,7 @@ public class HearingApplicationRepositoryTest {
             final Hearing hearingEntity = hearingJPAMapper.toJPA(hearing);
             // because h2 incorrectly maps column type TEXT to VARCHAR(255)
             hearingEntity.setCourtApplicationsJson(hearingEntity.getCourtApplicationsJson().substring(0, 255));
-            hearingEntity.getProsecutionCases().iterator().next().setMarkers(null);
+            hearingEntity.getProsecutionCases().iterator().next().setMarkers(new java.util.HashSet<>());
             hearingRepository.save(hearingEntity);
         });
     }
@@ -69,6 +68,32 @@ public class HearingApplicationRepositoryTest {
         final List<HearingApplication> byApplicationId = hearingApplicationRepository.findByApplicationId(applicationId);
         assertThat(byApplicationId.size(), is(1));
         assertThat(byApplicationId.get(0).getId().getApplicationId(), is(applicationId));
+    }
+
+    @Test
+    public void insertIfAbsent_shouldInsertLinkRowWhenItDoesNotExist() {
+        final UUID applicationId = hearings.get(0).getCourtApplications().get(0).getId();
+        final Hearing hearingSaved = hearingRepository.findBy(hearings.get(0).getId());
+
+        hearingApplicationRepository.insertIfAbsent(applicationId, hearingSaved.getId());
+
+        final List<HearingApplication> byApplicationId = hearingApplicationRepository.findByApplicationId(applicationId);
+        assertThat(byApplicationId.size(), is(1));
+        assertThat(byApplicationId.get(0).getId().getApplicationId(), is(applicationId));
+        assertThat(byApplicationId.get(0).getId().getHearingId(), is(hearingSaved.getId()));
+    }
+
+    @Test
+    public void insertIfAbsent_shouldBeIdempotentWhenLinkRowAlreadyExists() {
+        final UUID applicationId = hearings.get(0).getCourtApplications().get(0).getId();
+        final Hearing hearingSaved = hearingRepository.findBy(hearings.get(0).getId());
+
+        hearingApplicationRepository.insertIfAbsent(applicationId, hearingSaved.getId());
+        // second call must not throw and must not create a duplicate row
+        hearingApplicationRepository.insertIfAbsent(applicationId, hearingSaved.getId());
+
+        final List<HearingApplication> byApplicationId = hearingApplicationRepository.findByApplicationId(applicationId);
+        assertThat(byApplicationId.size(), is(1));
     }
 
     private void saveHearingApplication(UUID applicationId, Hearing hearingSaved) {
