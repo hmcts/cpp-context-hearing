@@ -1,7 +1,12 @@
 package uk.gov.moj.cpp.hearing.query.api.accesscontrol;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+
 @SuppressWarnings("WeakerAccess")
 public class RuleConstants {
+
+    private static final String OBJECT = "object";
+    private static final String ACTION = "action";
 
     private RuleConstants() {
     }
@@ -23,5 +28,12 @@ public class RuleConstants {
         return new String[]{"Listing Officers", "Court Clerks", "Legal Advisers", "System Users",
                 "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Recorders",
                 "Court Administrators", "Operational Delivery Admin"};
+    }
+
+    public static String bulkResultingForEnforcementAccessPermission() {
+        return JsonNodeFactory.instance.objectNode()
+                .put(OBJECT, "Bulk resulting for Enforcement")
+                .put(ACTION, "Home page link")
+                .toString();
     }
 }

@@ -1,0 +1,10 @@
+{
+  "groups": [],
+  "permissions": [
+    {
+      "object": "Bulk resulting for Enforcement",
+      "action": "Home page link"
+    }
+  ],
+  "switchableRoles": []
+}

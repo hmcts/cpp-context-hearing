@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import uk.gov.moj.cpp.accesscontrol.common.providers.UserAndGroupProvider;
 import uk.gov.moj.cpp.accesscontrol.drools.Action;
 import uk.gov.moj.cpp.accesscontrol.test.utils.BaseDroolsAccessControlTest;
+import uk.gov.moj.cpp.hearing.query.api.accesscontrol.RuleConstants;
 
 import java.util.Collections;
 import java.util.Map;
@@ -26,6 +27,7 @@ public class HearingQueryApiAccessControlTest extends BaseDroolsAccessControlTes
     private static final String ACTION_NAME_GET_HEARING_CASES_FOR_DAY = "hearing.get.hearing-cases-for-day";
     private static final String ACTION_NAME_GET_HEARINGS_FOR_TODAY = "hearing.get.hearings-for-today";
     private static final String ACTION_NAME_GET_DRAFT_RESULT = "hearing.get-draft-result";
+    private static final String ACTION_NAME_GET_DRAFT_RESULT_V2 = "hearing.get-draft-result-v2";
     private static final String ACTION_NAME_GET_RESULTS = "hearing.get-results";
     private static final String ACTION_NAME_GET_HEARING_EVENT_LOG = "hearing.get-hearing-event-log";
     private static final String ACTION_NAME_GET_HEARING_EVENT_DEFINITIONS = "hearing.get-hearing-event-definitions";
@@ -84,7 +86,27 @@ public class HearingQueryApiAccessControlTest extends BaseDroolsAccessControlTes
 
     @Test
     public void shouldNotAllowUserInUnauthorisedGroupToGetHearingsByDateV2() {
-        assertFailureOutcomeOnActionForTheSuppliedGroups(ACTION_NAME_GET_HEARINGS, "Listing Officers", "Court Clerks", "Legal Advisers", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "CPS", "Non CPS Prosecutors", "Advocates", "Defence Users", "Recorders", "Defence Lawyers", "Court Administrators");
+        assertFailureOutcomeOnActionForTheSuppliedGroupsAndPermission(ACTION_NAME_GET_HEARINGS, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "Legal Advisers", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "CPS", "Non CPS Prosecutors", "Advocates", "Defence Users", "Recorders", "Defence Lawyers", "Court Administrators");
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToGetHearings() {
+        assertSuccessfulOutcomeOnActionForThePermission(ACTION_NAME_GET_HEARINGS, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "Legal Advisers", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "CPS", "Non CPS Prosecutors", "Advocates", "Defence Users", "Recorders", "Defence Lawyers", "Court Administrators");
+    }
+
+    @Test
+    public void shouldAllowUserInAuthorisedGroupToGetDraftResultV2() {
+        assertSuccessfulOutcomeOnActionForTheSuppliedGroups(ACTION_NAME_GET_DRAFT_RESULT_V2, "Listing Officers", "Court Clerks", "System Users", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators", "Operational Delivery Admin");
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToGetDraftResultV2() {
+        assertSuccessfulOutcomeOnActionForThePermission(ACTION_NAME_GET_DRAFT_RESULT_V2, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "System Users", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators", "Operational Delivery Admin");
+    }
+
+    @Test
+    public void shouldNotAllowUserInUnauthorisedGroupWithoutPermissionToGetDraftResultV2() {
+        assertFailureOutcomeOnActionForTheSuppliedGroupsAndPermission(ACTION_NAME_GET_DRAFT_RESULT_V2, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "System Users", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators", "Operational Delivery Admin");
     }
 
     @Test
@@ -270,6 +292,33 @@ public class HearingQueryApiAccessControlTest extends BaseDroolsAccessControlTes
 
         verify(this.userAndGroupProvider).isMemberOfAnyOfTheSuppliedGroups(eq(action), this.arrayCaptor.capture());
         assertThat(this.arrayCaptor.getAllValues().get(0), arrayContainingInAnyOrder(groupNames));
+        verifyNoMoreInteractions(this.userAndGroupProvider);
+    }
+
+    private void assertSuccessfulOutcomeOnActionForThePermission(final String actionName, final String permission, final String... groupNames) {
+        final Action action = createActionFor(actionName);
+        given(this.userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups(action, groupNames)).willReturn(false);
+        given(this.userAndGroupProvider.hasPermission(action, permission)).willReturn(true);
+
+        assertSuccessfulOutcome(executeRulesWith(action));
+
+        verifyGroupsThenPermissionChecked(action, permission, groupNames);
+    }
+
+    private void assertFailureOutcomeOnActionForTheSuppliedGroupsAndPermission(final String actionName, final String permission, final String... groupNames) {
+        final Action action = createActionFor(actionName);
+        given(this.userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups(action, groupNames)).willReturn(false);
+        given(this.userAndGroupProvider.hasPermission(action, permission)).willReturn(false);
+
+        assertFailureOutcome(executeRulesWith(action));
+
+        verifyGroupsThenPermissionChecked(action, permission, groupNames);
+    }
+
+    private void verifyGroupsThenPermissionChecked(final Action action, final String permission, final String... groupNames) {
+        verify(this.userAndGroupProvider).isMemberOfAnyOfTheSuppliedGroups(eq(action), this.arrayCaptor.capture());
+        assertThat(this.arrayCaptor.getAllValues().get(0), arrayContainingInAnyOrder(groupNames));
+        verify(this.userAndGroupProvider).hasPermission(action, permission);
         verifyNoMoreInteractions(this.userAndGroupProvider);
     }
 
