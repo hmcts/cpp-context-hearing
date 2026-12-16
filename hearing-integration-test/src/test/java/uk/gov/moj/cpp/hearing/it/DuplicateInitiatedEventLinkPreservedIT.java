@@ -90,7 +90,7 @@ public class DuplicateInitiatedEventLinkPreservedIT extends AbstractIT {
         // TODO(SPRDT-870 follow-up): re-deliver hearing.events.initiated for hearing.getId()
         //   with the original payload. The pre-fix code would orphan-remove the link row here;
         //   the fix should make this a no-op for the entity and only re-attempt link insert
-        //   under findBy == null guard.
+        //   via insertIfAbsent (ON CONFLICT DO NOTHING — idempotent at the database level).
         // resendInitiatedEvent(hearing);
 
         // Regression: link row still present, timeline query still returns the hearing.

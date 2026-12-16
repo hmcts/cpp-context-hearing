@@ -124,14 +124,8 @@ public class InitiateHearingEventListener {
                 .flatMap(Collection::stream)
                 .map(CourtApplication::getId)
                 .collect(Collectors.toSet())
-                .forEach(courtApplicationId -> {
-                    final HearingApplicationKey hearingApplicationKey = new HearingApplicationKey(courtApplicationId, hearingId);
-                    if (hearingApplicationRepository.findBy(hearingApplicationKey) == null) {
-                        final HearingApplication hearingApplication = new HearingApplication();
-                        hearingApplication.setId(hearingApplicationKey);
-                        hearingApplicationRepository.save(hearingApplication);
-                    }
-                });
+                .forEach(courtApplicationId ->
+                        saveHearingApplicationIfAbsent(new HearingApplicationKey(courtApplicationId, hearingId)));
     }
 
     @Transactional
@@ -166,13 +160,8 @@ public class InitiateHearingEventListener {
                 hearingEntity.setJurisdictionType(hearingExtended.getJurisdictionType());
             }
             hearingRepository.save(hearingEntity);
-            final HearingApplicationKey hearingApplicationKey = new HearingApplicationKey(
-                    hearingExtended.getCourtApplication().getId(), hearingEntity.getId());
-            if (hearingApplicationRepository.findBy(hearingApplicationKey) == null) {
-                final HearingApplication hearingApplication = new HearingApplication();
-                hearingApplication.setId(hearingApplicationKey);
-                hearingApplicationRepository.save(hearingApplication);
-            }
+            saveHearingApplicationIfAbsent(new HearingApplicationKey(
+                    hearingExtended.getCourtApplication().getId(), hearingEntity.getId()));
         }
         updateHearing(hearingEntity, hearingExtended.getProsecutionCases(), hearingExtended.getShadowListedOffences());
 
@@ -304,12 +293,7 @@ public class InitiateHearingEventListener {
 
         hearingRepository.save(hearingEntity);
 
-        final HearingApplicationKey hearingApplicationKey = new HearingApplicationKey(updatedCourtApplication.getId(), hearingEntity.getId());
-        if (hearingApplicationRepository.findBy(hearingApplicationKey) == null) {
-            final HearingApplication hearingApplication = new HearingApplication();
-            hearingApplication.setId(hearingApplicationKey);
-            hearingApplicationRepository.save(hearingApplication);
-        }
+        saveHearingApplicationIfAbsent(new HearingApplicationKey(updatedCourtApplication.getId(), hearingEntity.getId()));
     }
 
     private static List<CourtApplicationCase> getUpdatedCases(CourtApplication persistedApplication, ApplicationLaareferenceUpdated applicationLaareferenceUpdated) {
@@ -496,6 +480,10 @@ public class InitiateHearingEventListener {
 
     private boolean isVerdictDeleted(InheritedVerdictAdded event) {
         return nonNull(event.getVerdict().getIsDeleted()) && event.getVerdict().getIsDeleted();
+    }
+
+    private void saveHearingApplicationIfAbsent(final HearingApplicationKey key) {
+        hearingApplicationRepository.insertIfAbsent(key.getApplicationId(), key.getHearingId());
     }
 
     private void save(final UUID offenceId, final UUID hearingId, final Consumer<Offence> consumer) {
