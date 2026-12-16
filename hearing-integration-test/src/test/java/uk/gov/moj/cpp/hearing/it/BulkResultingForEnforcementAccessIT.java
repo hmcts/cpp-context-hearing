@@ -5,6 +5,7 @@ import static java.time.ZoneOffset.UTC;
 import static java.util.UUID.randomUUID;
 import static javax.ws.rs.core.Response.Status.FORBIDDEN;
 import static javax.ws.rs.core.Response.Status.OK;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
@@ -25,6 +26,7 @@ import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.stubUsersAndGroupsG
 
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.services.test.utils.core.http.RequestParams;
+import uk.gov.justice.services.test.utils.core.http.ResponseData;
 import uk.gov.moj.cpp.hearing.event.PublicHearingDraftResultSaved;
 import uk.gov.moj.cpp.hearing.it.Utilities.EventListener;
 
@@ -60,12 +62,14 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
     public void shouldOnlyReturnHearingsToUserWithBulkResultingForEnforcementPermission() {
         final Hearing hearing = h(initiateHearing(getRequestSpec(), standardInitiateHearingTemplate())).getHearing();
 
-        poll(hearingsRequest(hearing, userWithPermission))
+        final ResponseData permitted = poll(hearingsRequest(hearing, userWithPermission))
                 .until(status().is(OK),
                         payload().isJson(withJsonPath("$.hearingSummaries[*].id", hasItem(hearing.getId().toString()))));
+        assertThat(permitted.getStatus(), is(OK));
 
-        poll(hearingsRequest(hearing, userWithoutPermission))
+        final ResponseData refused = poll(hearingsRequest(hearing, userWithoutPermission))
                 .until(status().is(FORBIDDEN));
+        assertThat(refused.getStatus(), is(FORBIDDEN));
     }
 
     @Test
@@ -73,14 +77,16 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
         final UUID hearingId = randomUUID();
         saveDraftResult(hearingId);
 
-        poll(draftResultRequest(hearingId, userWithPermission))
+        final ResponseData permitted = poll(draftResultRequest(hearingId, userWithPermission))
                 .until(status().is(OK),
                         payload().isJson(allOf(
                                 withJsonPath("$.hearingId", is(hearingId.toString())),
                                 withJsonPath("$.hearingDay", is(HEARING_DAY)))));
+        assertThat(permitted.getStatus(), is(OK));
 
-        poll(draftResultRequest(hearingId, userWithoutPermission))
+        final ResponseData refused = poll(draftResultRequest(hearingId, userWithoutPermission))
                 .until(status().is(FORBIDDEN));
+        assertThat(refused.getStatus(), is(FORBIDDEN));
     }
 
     private RequestParams hearingsRequest(final Hearing hearing, final UUID userId) {
