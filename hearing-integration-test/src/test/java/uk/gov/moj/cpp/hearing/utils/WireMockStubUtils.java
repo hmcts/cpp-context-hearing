@@ -85,6 +85,21 @@ public class WireMockStubUtils {
                         .withBody(response)));
     }
 
+    /**
+     * Stubs the logged-in permissions of one user only. The other permission stubs apply to every
+     * user and are re-registered by tests running in parallel, so this one takes priority over them.
+     */
+    public static void stubUsersAndGroupsGetLoggedInPermissionsWithBulkResultingForEnforcement(final UUID userId) {
+        stubFor(get(urlPathEqualTo(QUERY_GET_LOGGED_IN_USER_PERMISSIONS))
+                .atPriority(1)
+                .withHeader(HeaderConstants.USER_ID, equalTo(userId.toString()))
+                .withHeader("Accept", containing("application/vnd.usersgroups.get-logged-in-user-permissions+json"))
+                .willReturn(aResponse().withStatus(SC_OK)
+                        .withHeader(HeaderConstants.ID, randomUUID().toString())
+                        .withHeader(HttpHeaders.CONTENT_TYPE, APPLICATION_JSON)
+                        .withBody(getPayload("stub-data/usersgroups.permissions-for-bulk-resulting-for-enforcement.json"))));
+    }
+
     public static void stubUsersAndGroupsGetLoggedInPermissionsWithCases(final UUID case1, final UUID case2, final UUID case3, final UUID userId) {
         final String response = getPayload("stub-data/usersgroups.permissions-for-cases.json")
                 .replaceAll("%CASE_1%", case1.toString())
