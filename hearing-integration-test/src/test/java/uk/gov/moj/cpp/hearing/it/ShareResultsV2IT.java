@@ -170,7 +170,6 @@ public class ShareResultsV2IT extends AbstractIT {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "resultsvalidator.enabled", matches = "true")
     public void shouldInvokeResultsValidatorAndRaiseResultsSharedV3EventOnShareDaysResults() {
 
         final LocalDate orderedDate = PAST_LOCAL_DATE.next();
@@ -221,11 +220,9 @@ public class ShareResultsV2IT extends AbstractIT {
                     hasItem(expectedResultLineId.toString()));
         }
 
-        // NOTE: the following assertion only sees a captured request while the "ResultsValidation"
-        // feature toggle is enabled for the environment under test (see plan notes for this test).
-        // A failure here most likely means the toggle is off, not that the handler has regressed.
         final List<JsonPath> validationRequests = capturedValidationRequests(previousExchanges);
-        assertThat(validationRequests, hasSize(greaterThan(0)));
+        assertThat("Expected a validator call. Check the deployed ResultsValidation toggle and WireMock URL.",
+                validationRequests, hasSize(greaterThan(0)));
 
         final JsonPath lastValidationRequest = validationRequests.get(0);
         final String expectedCaseId = sentCommand.getResultLines().get(0).getCaseId().toString();
