@@ -188,7 +188,9 @@ public class ShareResultsV2IT extends AbstractIT {
         final uk.gov.moj.cpp.hearing.event.nowsdomain.referencedata.resultdefinition.Prompt
                 now1MandatoryResultDefinitionPrompt = getMandatoryNowResultDefPrompt(orderedDate, withDrawnResultDefId, allNows);
 
-        final SaveDraftResultCommand saveDraftResultCommand = saveDraftResultCommandTemplateWithApplication(hearingCommand.it(), orderedDate);
+        final Defendant defendant = hearing.getProsecutionCases().get(0).getDefendants().get(0);
+        final SaveDraftResultCommand saveDraftResultCommand = buildOffenceResult(
+                hearingCommand.it(), hearingDay, defendant.getId(), defendant.getOffences().get(0).getId());
         setPromptForSaveDraftResultCommand(now1MandatoryResultDefinitionPrompt, saveDraftResultCommand);
 
         final List<Target> targets = new ArrayList<>();
