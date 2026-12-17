@@ -58,10 +58,10 @@ import static uk.gov.moj.cpp.hearing.utils.CourtSchedulerStub.bookingIdsCheckedF
 import static uk.gov.moj.cpp.hearing.utils.CourtSchedulerStub.stubBookingStatus;
 import static uk.gov.moj.cpp.hearing.utils.CourtSchedulerStub.stubBookingStatusFails;
 import static uk.gov.moj.cpp.hearing.utils.ResultsValidatorStub.capturedValidationRequests;
+import static uk.gov.moj.cpp.hearing.utils.ResultsValidatorStub.existingExchangeIds;
 import static uk.gov.moj.cpp.hearing.utils.ResultsValidatorStub.stubResultsValidatorValidate;
 import static uk.gov.moj.cpp.hearing.utils.ResultsValidatorStub.stubResultsValidatorValidateWithErrors;
 
-import org.junit.jupiter.api.Disabled;
 import uk.gov.justice.core.courts.AttendanceDay;
 import uk.gov.justice.core.courts.AttendanceType;
 import uk.gov.justice.core.courts.CourtCentre;
@@ -103,11 +103,15 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import io.restassured.path.json.JsonPath;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 
 @SuppressWarnings({"squid:S2699"})
@@ -120,6 +124,19 @@ public class ShareResultsV2IT extends AbstractIT {
     private static final String SESSION_AVAILABILITY_RULE = "SESSION_AVAILABILITY";
     private static final String SESSION_EXPIRED_MESSAGE = "The session you reserved has expired and been released. Select another session.";
     private static final String SESSION_NOT_CHECKED_MESSAGE = "The availability of the session you selected could not be checked. Try sharing again.";
+
+    private Set<UUID> previousExchanges;
+
+    @BeforeEach
+    void rememberExistingExchanges() {
+        previousExchanges = existingExchangeIds();
+    }
+
+    @AfterEach
+    void validateResultsValidatorExchanges() {
+        // Some scenarios stop before validation, or run with the feature switched off.
+        capturedValidationRequests(previousExchanges);
+    }
 
     @Test
     public void shouldShareResultsForHearingWithMultipleCasesWithApplication() {
@@ -153,7 +170,7 @@ public class ShareResultsV2IT extends AbstractIT {
     }
 
     @Test
-    @Disabled("Temporarily disabled due to feature toggle in the pipeline")
+    @EnabledIfSystemProperty(named = "resultsvalidator.enabled", matches = "true")
     public void shouldInvokeResultsValidatorAndRaiseResultsSharedV3EventOnShareDaysResults() {
 
         final LocalDate orderedDate = PAST_LOCAL_DATE.next();
@@ -207,10 +224,10 @@ public class ShareResultsV2IT extends AbstractIT {
         // NOTE: the following assertion only sees a captured request while the "ResultsValidation"
         // feature toggle is enabled for the environment under test (see plan notes for this test).
         // A failure here most likely means the toggle is off, not that the handler has regressed.
-        final List<JsonPath> validationRequests = capturedValidationRequests();
+        final List<JsonPath> validationRequests = capturedValidationRequests(previousExchanges);
         assertThat(validationRequests, hasSize(greaterThan(0)));
 
-        final JsonPath lastValidationRequest = validationRequests.get(validationRequests.size() - 1);
+        final JsonPath lastValidationRequest = validationRequests.get(0);
         final String expectedCaseId = sentCommand.getResultLines().get(0).getCaseId().toString();
         assertThat(lastValidationRequest.getString("hearingId"), is(hearing.getId().toString()));
         assertThat(lastValidationRequest.getString("hearingDay"), is(hearingDay.toString()));
@@ -224,8 +241,8 @@ public class ShareResultsV2IT extends AbstractIT {
     }
 
     @Test
-    @Disabled("Temporarily disabled due to feature toggle in the pipeline")
-    // NOTE: when re-enabled, this test also requires the JNDI env-entry
+    @EnabledIfSystemProperty(named = "resultsvalidator.share.blocking", matches = "enabled")
+    // The deployed service also requires the JNDI env-entry
     // resultsvalidator.share.blocking=enabled to be set in the test environment. Without it (absent
     // or 'disabled'), a validation failure is logged only and the share still proceeds, so no
     // ResultsValidationFailed event is raised.
@@ -267,6 +284,7 @@ public class ShareResultsV2IT extends AbstractIT {
             shareDaysResultWithCourtClerk(hearing, targets, hearingDay);
 
             final JsonPath validationFailed = validationFailedListener.waitFor();
+            assertThat(capturedValidationRequests(previousExchanges), hasSize(greaterThan(0)));
 
             assertThat(validationFailed.getString("hearingId"), is(hearing.getId().toString()));
             assertThat(validationFailed.getString("hearingDay"), is(hearingDay.toString()));
