@@ -166,7 +166,7 @@ public class PleaDelegate implements Serializable {
                 && isUnchangedClonedValue(this.momento.getIndicatedPlea().get(offenceId), pleaModel.getIndicatedPlea(), hearingId);
 
         setOriginatingHearingId(hearingId, pleaModel);
-        keepClonedValues(pleaModel, unchangedClonedPlea, unchangedClonedIndicatedPlea);
+        keepUnchangedClonedValues(pleaModel, unchangedClonedPlea, unchangedClonedIndicatedPlea);
 
         final boolean isCivil = isCivilCase();
         final PleaModel pleaToUpdate = isCivil ? pleaModel.setAllocationDecision(null) : pleaModel;
@@ -281,12 +281,12 @@ public class PleaDelegate implements Serializable {
     }
 
     /**
-     * A plea or indicated plea on a STAT DEC application offence that leaves the cloned one unchanged (the hearing UI can
-     * re-submit every offence's plea when one is changed) keeps the cloned value and its originating hearing, so it
-     * is still cleared when the STAT DEC is granted. Anything else submitted with it, such as an allocation
-     * decision, is entered as usual.
+     * Only where the submitted plea or indicated plea leaves the cloned one on a STAT DEC application offence unchanged
+     * (the hearing UI can re-submit every offence's plea when one is changed), puts the cloned value back, with its
+     * originating hearing, so it is still cleared when the STAT DEC is granted. A changed value is left to be entered
+     * at this hearing, as is anything else submitted with it, such as an allocation decision.
      */
-    private void keepClonedValues(final PleaModel pleaModel, final boolean unchangedClonedPlea, final boolean unchangedClonedIndicatedPlea) {
+    private void keepUnchangedClonedValues(final PleaModel pleaModel, final boolean unchangedClonedPlea, final boolean unchangedClonedIndicatedPlea) {
         if (unchangedClonedPlea) {
             pleaModel.setPlea(Plea.plea().withValuesFrom(this.momento.getPleas().get(pleaModel.getOffenceId())).build());
         }
