@@ -7,7 +7,7 @@ import static java.util.Optional.ofNullable;
 import static java.util.UUID.fromString;
 import static java.util.stream.Collectors.toList;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.applicationTypeCode;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isEnteredAtThisHearing;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.hasSameValue;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isStatDecApplication;
 
 import uk.gov.justice.core.courts.CourtApplication;
@@ -111,7 +111,7 @@ class ApplicationClonedValuesAdjuster {
                 .map(courtApplicationCase -> CourtApplicationCase.courtApplicationCase()
                         .withValuesFrom(courtApplicationCase)
                         .withOffences(ofNullable(courtApplicationCase.getOffences()).map(offences -> offences.stream()
-                                .map(offence -> adjustOffence(hearingId, courtApplication.getId(), offence, adjustingResult, adjustedOffences))
+                                .map(offence -> adjustOffence(courtApplication.getId(), offence, adjustingResult, adjustedOffences))
                                 .collect(toList())).orElse(null))
                         .build())
                 .collect(toList());
@@ -140,10 +140,10 @@ class ApplicationClonedValuesAdjuster {
      * The offence with its adjusted plea, indicated plea, verdict and conviction date, recording the change in {@code adjustedOffences};
      * the offence unchanged when nothing changes.
      */
-    private Offence adjustOffence(final UUID hearingId, final UUID applicationId, final Offence offence,
+    private Offence adjustOffence(final UUID applicationId, final Offence offence,
                                   final ApplicationResult adjustingResult, final List<AdjustedApplicationOffence> adjustedOffences) {
         final ApplicationOffenceValues previous = ApplicationOffenceValues.of(offence);
-        final ApplicationOffenceValues adjusted = adjustedValues(hearingId, applicationId, offence.getId(), previous, adjustingResult);
+        final ApplicationOffenceValues adjusted = adjustedValues(applicationId, offence.getId(), previous, adjustingResult);
         if (adjusted.equals(previous)) {
             return offence;
         }
@@ -158,21 +158,24 @@ class ApplicationClonedValuesAdjuster {
     }
 
     /**
-     * Granted: the entered values without the cloned plea, indicated plea and verdict (from another hearing), and without a conviction
-     * date not added or removed at this hearing. Not granted: the cloned values. An application first seen at this
-     * share has no history yet: it arrived with the values it holds now ({@code previous}).
+     * Granted: a plea, indicated plea or verdict only where its value differs from the cloned one, and the conviction
+     * date only where it was added or removed at this hearing. A value equal to the cloned one is cleared whoever
+     * entered it: re-entered at the hearing (the hearing UI re-sends a plea unchanged when anything else on the
+     * offence changes) it is not a new value. Not granted: the cloned values. An application first seen at this share
+     * has no history yet: it arrived with the values it holds now ({@code previous}).
      */
-    private ApplicationOffenceValues adjustedValues(final UUID hearingId, final UUID applicationId, final UUID offenceId,
+    private ApplicationOffenceValues adjustedValues(final UUID applicationId, final UUID offenceId,
                                                     final ApplicationOffenceValues previous, final ApplicationResult adjustingResult) {
         final ApplicationOffenceValueHistory history = momento.getApplicationOffenceValueHistory();
+        final ApplicationOffenceValues cloned = history.cloned(applicationId, offenceId).orElse(previous);
         if (!adjustingResult.isGranted()) {
-            return history.cloned(applicationId, offenceId).orElse(previous);
+            return cloned;
         }
         final ApplicationOffenceValues entered = history.entered(applicationId, offenceId).orElse(previous);
         return new ApplicationOffenceValues(
-                isEnteredAtThisHearing(entered.getPlea(), hearingId) ? entered.getPlea() : null,
-                isEnteredAtThisHearing(entered.getIndicatedPlea(), hearingId) ? entered.getIndicatedPlea() : null,
-                isEnteredAtThisHearing(entered.getVerdict(), hearingId) ? entered.getVerdict() : null,
+                hasSameValue(entered.getPlea(), cloned.getPlea()) ? null : entered.getPlea(),
+                hasSameValue(entered.getIndicatedPlea(), cloned.getIndicatedPlea()) ? null : entered.getIndicatedPlea(),
+                hasSameValue(entered.getVerdict(), cloned.getVerdict()) ? null : entered.getVerdict(),
                 history.isConvictionDateEntered(applicationId, offenceId) ? entered.getConvictionDate() : null);
     }
 

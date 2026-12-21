@@ -5,8 +5,8 @@ import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 import static uk.gov.justice.core.courts.IndicatedPleaValue.INDICATED_GUILTY;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isStatDecApplicationOffence;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isUnchangedClonedValue;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.hasSameValue;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.clonedValuesOnStatDecApplication;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.PleaVerdictUtil.isGuiltyVerdict;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded.convictionDateAdded;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateRemoved.convictionDateRemoved;
@@ -159,14 +159,7 @@ public class PleaDelegate implements Serializable {
             courtApplicationId = pleaModel.getApplicationId();
             prosecutionCaseId = null;
         }
-        final boolean statDecApplicationOffence = isStatDecApplicationOffence(this.momento.getHearing(), offenceId);
-        final boolean unchangedClonedPlea = statDecApplicationOffence
-                && isUnchangedClonedValue(this.momento.getPleas().get(offenceId), pleaModel.getPlea(), hearingId);
-        final boolean unchangedClonedIndicatedPlea = statDecApplicationOffence
-                && isUnchangedClonedValue(this.momento.getIndicatedPlea().get(offenceId), pleaModel.getIndicatedPlea(), hearingId);
-
         setOriginatingHearingId(hearingId, pleaModel);
-        keepUnchangedClonedValues(pleaModel, unchangedClonedPlea, unchangedClonedIndicatedPlea);
 
         final boolean isCivil = isCivilCase();
         final PleaModel pleaToUpdate = isCivil ? pleaModel.setAllocationDecision(null) : pleaModel;
@@ -179,13 +172,13 @@ public class PleaDelegate implements Serializable {
 
         if (!isCivil) {
             if (nonNull(plea)) {
-                if (!unchangedClonedPlea) {
+                if (!hasClonedValue(offenceId, plea)) {
                     addConvictionDateEventForPlea(hearingId, guiltyPleaTypes, offenceId, prosecutionCaseId, courtApplicationId, events, plea);
                 }
             } else if (nonNull(pleaToUpdate.getIndicatedPlea()) ) {
                 // indicated plea logic for updating conviction dates is not changing as it is out of scope for DD-2825
                 // and will be covered under a separate CR
-                if (!unchangedClonedIndicatedPlea) {
+                if (!hasClonedValue(offenceId, pleaToUpdate.getIndicatedPlea())) {
                     addConvictionDateEventForIndicatedPlea(hearingId, pleaToUpdate, offenceId, prosecutionCaseId, courtApplicationId, events);
                 }
             } else if (canRemoveConvictionDate(offenceId, courtApplicationId)) {
@@ -199,6 +192,22 @@ public class PleaDelegate implements Serializable {
         }
 
         return events.stream();
+    }
+
+    /**
+     * Whether the plea has the value the offence was cloned with on a STAT DEC application. Such a plea is still entered
+     * at this hearing, but sets no conviction date: the hearing UI re-sends it unchanged when anything else on the
+     * offence changes, and the grant clears it with the cloned values (see ApplicationClonedValuesAdjuster).
+     */
+    private boolean hasClonedValue(final UUID offenceId, final Plea plea) {
+        return clonedValuesOnStatDecApplication(this.momento, offenceId).map(cloned -> hasSameValue(cloned.getPlea(), plea)).orElse(false);
+    }
+
+    /**
+     * See {@link #hasClonedValue(UUID, Plea)}: the indicated plea.
+     */
+    private boolean hasClonedValue(final UUID offenceId, final IndicatedPlea indicatedPlea) {
+        return clonedValuesOnStatDecApplication(this.momento, offenceId).map(cloned -> hasSameValue(cloned.getIndicatedPlea(), indicatedPlea)).orElse(false);
     }
 
     private void addConvictionDateEventForIndicatedPlea(final UUID hearingId, final PleaModel pleaModel, final UUID offenceId, final UUID prosecutionCaseId, final UUID courtApplicationId, final List<Object> events) {
@@ -277,21 +286,6 @@ public class PleaDelegate implements Serializable {
         }
         if (nonNull(pleaModel.getAllocationDecision())) {
             pleaModel.getAllocationDecision().setOriginatingHearingId(hearingId);
-        }
-    }
-
-    /**
-     * Only where the submitted plea or indicated plea leaves the cloned one on a STAT DEC application offence unchanged
-     * (the hearing UI can re-submit every offence's plea when one is changed), puts the cloned value back, with its
-     * originating hearing, so it is still cleared when the STAT DEC is granted. A changed value is left to be entered
-     * at this hearing, as is anything else submitted with it, such as an allocation decision.
-     */
-    private void keepUnchangedClonedValues(final PleaModel pleaModel, final boolean unchangedClonedPlea, final boolean unchangedClonedIndicatedPlea) {
-        if (unchangedClonedPlea) {
-            pleaModel.setPlea(Plea.plea().withValuesFrom(this.momento.getPleas().get(pleaModel.getOffenceId())).build());
-        }
-        if (unchangedClonedIndicatedPlea) {
-            pleaModel.setIndicatedPlea(IndicatedPlea.indicatedPlea().withValuesFrom(this.momento.getIndicatedPlea().get(pleaModel.getOffenceId())).build());
         }
     }
 

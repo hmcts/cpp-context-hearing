@@ -272,30 +272,6 @@ final class ClonedValuesFixture {
                 .build(), guiltyPleaTypes()));
     }
 
-    /**
-     * The hearing UI re-submitting the plea the offence holds with its value unchanged, as it does when anything
-     * else on the offence changes (e.g. the allocation decision it fills in for a cloned offence): the held plea,
-     * dated the hearing date.
-     */
-    List<Object> resubmitHeldPlea(final int application, final int offence) {
-        final UUID offenceId = offenceId(application, offence);
-        final Plea held = aggregateApplicationOffence(application, offence).getPlea();
-        return record(aggregate.updatePlea(hearing.getId(), PleaModel.pleaModel()
-                .withOffenceId(offenceId)
-                .withPlea(Plea.plea().withValuesFrom(held).withPleaDate(hearingDate).build())
-                .build(), guiltyPleaTypes()));
-    }
-
-    /** See {@link #resubmitHeldPlea}: the indicated plea the offence holds, dated the hearing date. */
-    List<Object> resubmitHeldIndicatedPlea(final int application, final int offence) {
-        final UUID offenceId = offenceId(application, offence);
-        final IndicatedPlea held = aggregateApplicationOffence(application, offence).getIndicatedPlea();
-        return record(aggregate.updatePlea(hearing.getId(), PleaModel.pleaModel()
-                .withOffenceId(offenceId)
-                .withIndicatedPlea(IndicatedPlea.indicatedPlea().withValuesFrom(held).withIndicatedPleaDate(hearingDate).build())
-                .build(), guiltyPleaTypes()));
-    }
-
     /** The adviser's indicated plea (hearing.update-plea with an indicated plea and no plea), dated the hearing date. */
     List<Object> enterIndicatedPlea(final int application, final int offence, final IndicatedPleaValue indicatedPleaValue) {
         final UUID offenceId = offenceId(application, offence);
@@ -593,7 +569,8 @@ final class ClonedValuesFixture {
                 .withOriginatingHearingId(originatingHearingId)
                 .withVerdictDate(verdictDate)
                 .withVerdictType(VerdictType.verdictType()
-                        .withId(randomUUID())
+                        // one id per verdict type, as in reference data
+                        .withId(UUID.nameUUIDFromBytes(categoryType.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                         .withCategoryType(categoryType)
                         .withCategory(categoryType)
                         .build())

@@ -1969,8 +1969,10 @@ public class ShareResultsIT extends AbstractIT {
         final LocalDate hearingDay = statDec.hearingDate;
 
         // the hearing UI re-submits an offence's cloned plea, its value unchanged, with the allocation decision it
-        // fills in (CHD-3552): the plea stays cloned, so it is still cleared and restored below
-        resubmitClonedPleaAsTheHearingUiDoes(statDec, statDec.offenceIds.get(0));
+        // fills in (CHD-3552): it is entered at this hearing, but its value is the cloned one, so it is still cleared
+        // and restored below
+        final UUID resubmittedOffenceId = statDec.offenceIds.get(0);
+        resubmitClonedPleaAsTheHearingUiDoes(statDec, resubmittedOffenceId);
 
         final SaveDraftResultCommand grantedDraft = applicationLevelDraftResult(statDec, STAT_DEC_GRANTED_G_RESULT_DEF_ID);
         saveDaysDraftResult(grantedDraft);
@@ -1999,9 +2001,10 @@ public class ShareResultsIT extends AbstractIT {
             for (final UUID offenceId : statDec.offenceIds) {
                 final String offencePath = "offences.find { it.offenceId == '" + offenceId + "' }";
                 assertThat(adjusted.getString(offencePath + ".previous.plea.pleaValue"), is(GUILTY));
-                assertThat(adjusted.getString(offencePath + ".previous.plea.originatingHearingId"), is(statDec.clonedPleaOriginatingHearingId.toString()));
+                final UUID previousPleaOrigin = offenceId.equals(resubmittedOffenceId) ? hearing.getId() : statDec.clonedPleaOriginatingHearingId;
+                assertThat(adjusted.getString(offencePath + ".previous.plea.originatingHearingId"), is(previousPleaOrigin.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.indicatedPlea.indicatedPleaValue"), is(INDICATED_GUILTY.toString()));
-                assertThat(adjusted.getString(offencePath + ".previous.indicatedPlea.originatingHearingId"), is(statDec.clonedPleaOriginatingHearingId.toString()));
+                assertThat(adjusted.getString(offencePath + ".previous.indicatedPlea.originatingHearingId"), is(previousPleaOrigin.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.verdict.originatingHearingId"), is(statDec.clonedVerdictOriginatingHearingId.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.convictionDate"), is(statDec.clonedDate.toString()));
                 final Map<String, Object> adjustedValues = adjusted.getMap(offencePath + ".adjusted");

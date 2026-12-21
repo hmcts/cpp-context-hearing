@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.hearing.domain.aggregate.util;
 
+import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 
@@ -9,22 +10,25 @@ import uk.gov.justice.core.courts.IndicatedPlea;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.Verdict;
+import uk.gov.justice.core.courts.VerdictType;
+import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.HearingAggregateMomento;
+import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 
 import java.util.Collection;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
  * Plea, indicated plea, verdict and conviction date cloned onto an application's offences from the concluded case. Answers
- * two questions:
+ * these questions:
  * <ul>
- *   <li>Was a value on an application offence cloned from the case, or entered at this hearing?
- *   ({@link #isEnteredAtThisHearing}; a conviction date has no originating hearing, so
- *   {@code ApplicationOffenceValueHistory} records which ones were entered at the hearing)</li>
- *   <li>Does a plea or indicated plea submitted at this hearing leave the cloned one unchanged?
- *   ({@link #isUnchangedClonedValue}; the hearing UI can re-submit every offence's plea when one is changed)</li>
+ *   <li>Is a plea, indicated plea or verdict still the cloned value? ({@link #hasSameValue}; one entered at the hearing
+ *   with the cloned value is not a new value: the hearing UI can re-submit every offence's plea, unchanged, when one
+ *   is changed. A conviction date has no value of its own to compare, so {@code ApplicationOffenceValueHistory}
+ *   records which ones were entered at the hearing)</li>
  *   <li>Does the application's type fall under these rules? ({@link #isStatDecApplication} for a
  *   STAT DEC, {@link #isReopenApplication} for a REOPEN).</li>
  * </ul>
@@ -65,54 +69,57 @@ public final class ApplicationClonedValues {
     }
 
     /**
-     * Whether the plea was entered at this hearing: it carries this hearing's id. A plea or verdict is entered only at
-     * the hearing that gives the application its final result, so one from any other hearing was cloned from the case.
+     * The values the offence was cloned with on one of the hearing's STAT DEC applications, if it is on one.
      */
-    public static boolean isEnteredAtThisHearing(final Plea plea, final UUID currentHearingId) {
-        return nonNull(plea) && currentHearingId.equals(plea.getOriginatingHearingId());
+    public static Optional<ApplicationOffenceValues> clonedValuesOnStatDecApplication(final HearingAggregateMomento momento, final UUID offenceId) {
+        return statDecApplicationIdOf(momento.getHearing(), offenceId)
+                .flatMap(statDecApplicationId -> momento.getApplicationOffenceValueHistory().cloned(statDecApplicationId, offenceId));
     }
 
     /**
-     * See {@link #isEnteredAtThisHearing(Plea, UUID)}.
+     * The hearing's STAT DEC application holding the offence, if any.
      */
-    public static boolean isEnteredAtThisHearing(final IndicatedPlea indicatedPlea, final UUID currentHearingId) {
-        return nonNull(indicatedPlea) && currentHearingId.equals(indicatedPlea.getOriginatingHearingId());
-    }
-
-    /**
-     * See {@link #isEnteredAtThisHearing(Plea, UUID)}.
-     */
-    public static boolean isEnteredAtThisHearing(final Verdict verdict, final UUID currentHearingId) {
-        return nonNull(verdict) && currentHearingId.equals(verdict.getOriginatingHearingId());
-    }
-
-    /**
-     * Whether the offence is on one of the hearing's STAT DEC applications.
-     */
-    public static boolean isStatDecApplicationOffence(final Hearing hearing, final UUID offenceId) {
-        return nonNull(hearing) && nonNull(offenceId) && ofNullable(hearing.getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
+    private static Optional<UUID> statDecApplicationIdOf(final Hearing hearing, final UUID offenceId) {
+        if (isNull(hearing) || isNull(offenceId)) {
+            return Optional.empty();
+        }
+        return ofNullable(hearing.getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)
                 .filter(ApplicationClonedValues::isStatDecApplication)
-                .flatMap(ApplicationClonedValues::applicationOffences)
-                .anyMatch(offence -> offenceId.equals(offence.getId()));
+                .filter(courtApplication -> applicationOffences(courtApplication).anyMatch(offence -> offenceId.equals(offence.getId())))
+                .map(CourtApplication::getId)
+                .findFirst();
     }
 
     /**
-     * Whether the submitted plea leaves the cloned plea the offence holds unchanged: the current plea was not entered at
-     * this hearing and the submitted one has the same value. The hearing UI re-sends an offence's plea, dated the
-     * hearing date, whenever anything else on it changes (e.g. its allocation decision), so an unchanged value is not
-     * a new plea. Its provenance must not change: stamped with this hearing's id it
-     * would count as entered here and survive a STAT DEC grant.
+     * Whether both pleas have the same value. A plea entered at this hearing with the value the offence was cloned with
+     * is not a new plea: the hearing UI re-sends an offence's plea, dated the hearing date, whenever anything else on
+     * it changes (e.g. its allocation decision).
      */
-    public static boolean isUnchangedClonedValue(final Plea current, final Plea submitted, final UUID currentHearingId) {
-        return nonNull(current) && nonNull(submitted) && !isEnteredAtThisHearing(current, currentHearingId)
-                && Objects.equals(current.getPleaValue(), submitted.getPleaValue());
+    public static boolean hasSameValue(final Plea plea, final Plea other) {
+        return nonNull(plea) && nonNull(other) && Objects.equals(plea.getPleaValue(), other.getPleaValue());
     }
 
     /**
-     * See {@link #isUnchangedClonedValue(Plea, Plea, UUID)}: the same indicated plea value.
+     * See {@link #hasSameValue(Plea, Plea)}: the same indicated plea value.
      */
-    public static boolean isUnchangedClonedValue(final IndicatedPlea current, final IndicatedPlea submitted, final UUID currentHearingId) {
-        return nonNull(current) && nonNull(submitted) && !isEnteredAtThisHearing(current, currentHearingId)
-                && Objects.equals(current.getIndicatedPleaValue(), submitted.getIndicatedPleaValue());
+    public static boolean hasSameValue(final IndicatedPlea indicatedPlea, final IndicatedPlea other) {
+        return nonNull(indicatedPlea) && nonNull(other) && Objects.equals(indicatedPlea.getIndicatedPleaValue(), other.getIndicatedPleaValue());
+    }
+
+    /**
+     * See {@link #hasSameValue(Plea, Plea)}: the same verdict type. A deleted verdict never has the same value. A
+     * verdict entered at this hearing with the cloned value is not a new verdict either.
+     */
+    public static boolean hasSameValue(final Verdict verdict, final Verdict other) {
+        return nonNull(verdict) && nonNull(other) && !isDeleted(verdict) && !isDeleted(other)
+                && nonNull(verdictTypeId(verdict)) && Objects.equals(verdictTypeId(verdict), verdictTypeId(other));
+    }
+
+    private static boolean isDeleted(final Verdict verdict) {
+        return Boolean.TRUE.equals(verdict.getIsDeleted());
+    }
+
+    private static UUID verdictTypeId(final Verdict verdict) {
+        return ofNullable(verdict.getVerdictType()).map(VerdictType::getId).orElse(null);
     }
 }

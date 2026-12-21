@@ -10,6 +10,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
@@ -173,7 +174,7 @@ class ApplicationClonedValuesShareTest {
         void guiltyPleaEnteredWhenCaseApplicationAndHearingAreOnTheSameDayKeepsItsConvictionDate() {
             // case concluded, application received and heard on the same day: the guilty plea sets a conviction date
             // equal to the cloned one, but it was set at this hearing, so it is kept with the plea
-            // (cloned with no plea: a guilty plea leaving a cloned guilty plea unchanged is not entered at this hearing)
+            // (cloned with no plea: a guilty plea with the cloned value is cleared, see ClonedValueEnteredAgain)
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedProvedSjpOffences()
                     .withClonedConvictionDateOnApplicationReceivedDate().withHearingOnApplicationReceivedDate()
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
@@ -496,7 +497,7 @@ class ApplicationClonedValuesShareTest {
         @ParameterizedTest(name = "indicated plea {0} entered at the hearing is kept on grant, with the conviction date it sets")
         @EnumSource(value = IndicatedPleaValue.class, names = {"INDICATED_GUILTY", "INDICATED_NOT_GUILTY"})
         void indicatedPleaEnteredAtTheHearingIsKeptOnGrant(final IndicatedPleaValue entered) {
-            // cloned with no indicated plea: one leaving a cloned indicated plea unchanged is not entered at this hearing
+            // cloned with no indicated plea: one with the cloned value is cleared, see ClonedValueEnteredAgain
             final ClonedValuesFixture fixture = new ClonedValuesFixture()
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             fixture.enterIndicatedPlea(0, 0, entered);
@@ -598,32 +599,30 @@ class ApplicationClonedValuesShareTest {
     }
 
     /**
-     * The hearing UI can re-submit every offence's plea when the adviser changes one (CHD-3552). A cloned value
-     * re-submitted unchanged keeps its originating hearing, so it is still cloned at the share.
+     * A plea, indicated plea or verdict entered at the hearing with the value the offence was cloned with is not a new
+     * value (CHD-3552): the hearing UI re-sends every offence's plea, unchanged, when the adviser changes one. It sets
+     * no conviction date, and the grant clears it.
      */
     @Nested
-    class UnchangedClonedValues {
+    class ClonedValueEnteredAgain {
 
-        @ParameterizedTest(name = "plea re-submitted unchanged alongside changed ones is cleared on grant - {0}")
+        @ParameterizedTest(name = "plea with the cloned value, entered alongside changed ones, is cleared on grant - {0}")
         @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
-        void pleaResubmittedUnchangedIsClearedOnGrant(final String type) {
+        void pleaWithTheClonedValueIsClearedOnGrant(final String type) {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(type, SubjectType.INDIVIDUAL, 3).initiate();
             fixture.enterPlea(0, 0, NOT_GUILTY);
             fixture.enterPlea(0, 1, NOT_GUILTY);
 
-            final List<Object> resubmitted = fixture.resubmitHeldPlea(0, 2);
+            final List<Object> enteredAgain = fixture.enterPlea(0, 2, GUILTY);
 
-            assertThat(indexOf(resubmitted, ConvictionDateAdded.class), is(-1));
-            assertThat(indexOf(resubmitted, ConvictionDateRemoved.class), is(-1));
-            assertClonedValuesPresent(fixture, fixture.aggregateApplicationOffence(0, 2));
+            assertThat(indexOf(enteredAgain, ConvictionDateAdded.class), is(-1));
+            assertThat(indexOf(enteredAgain, ConvictionDateRemoved.class), is(-1));
+            assertThat(fixture.aggregateApplicationOffence(0, 2).getConvictionDate(), is(fixture.originalConvictionDate()));
 
             final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
 
             for (final int offence : List.of(0, 1)) {
-                final Offence entered = fixture.sharedApplicationOffence(shared, 0, offence);
-                assertThat(entered.getPlea().getPleaValue(), is(NOT_GUILTY));
-                assertThat(entered.getPlea().getOriginatingHearingId(), is(fixture.hearingId()));
-                assertThat(entered.getVerdict(), is(nullValue()));
+                assertThat(fixture.sharedApplicationOffence(shared, 0, offence).getPlea().getPleaValue(), is(NOT_GUILTY));
             }
             assertCleared(fixture.sharedApplicationOffence(shared, 0, 2));
             for (final ClonedValuesFixture aggregate : List.of(fixture, fixture.replayed())) {
@@ -632,78 +631,34 @@ class ApplicationClonedValuesShareTest {
         }
 
         @Test
-        void pleaResubmittedUnchangedKeepsItsOriginatingHearingWhenReplayed() {
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-            fixture.resubmitHeldPlea(0, 0);
-
-            // the aggregate is rebuilt from the stored events, as for every command after this one
-            final ClonedValuesFixture replayed = fixture.replayed();
-
-            assertClonedValuesPresent(replayed, replayed.aggregateApplicationOffence(0, 0));
-            assertThat(replayed.aggregateCurrentValues(0, 0).getPlea().getOriginatingHearingId(), is(fixture.originatingHearingId()));
-            assertCleared(replayed.sharedApplicationOffence(resultsShared(replayed.share(singletonList(replayed.applicationResult(0, G)))), 0, 0));
-        }
-
-        @Test
-        void pleaResubmittedUnchangedIsRestoredWhenRefused() {
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-            fixture.resubmitHeldPlea(0, 0);
-
-            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, RFSD))));
-
-            assertClonedValuesPresent(fixture, fixture.sharedApplicationOffence(shared, 0, 0));
-        }
-
-        @Test
-        void pleaEnteredAtTheHearingAndResubmittedStaysEnteredAtTheHearing() {
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-            fixture.enterPlea(0, 0, NOT_GUILTY);
-
-            fixture.resubmitHeldPlea(0, 0);
-
-            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
-            final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
-            assertThat(offence.getPlea().getPleaValue(), is(NOT_GUILTY));
-            assertThat(offence.getPlea().getOriginatingHearingId(), is(fixture.hearingId()));
-        }
-
-        @Test
-        void indicatedPleaResubmittedUnchangedIsClearedOnGrant() {
+        void indicatedPleaWithTheClonedValueIsClearedOnGrant() {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
                     .withApplication(STAT_DEC_SJP, SubjectType.INDIVIDUAL, 1).initiate();
 
-            final List<Object> resubmitted = fixture.resubmitHeldIndicatedPlea(0, 0);
+            final List<Object> enteredAgain = fixture.enterIndicatedPlea(0, 0, IndicatedPleaValue.INDICATED_GUILTY);
 
-            assertThat(indexOf(resubmitted, ConvictionDateAdded.class), is(-1));
-            assertThat(fixture.aggregateApplicationOffence(0, 0).getIndicatedPlea().getOriginatingHearingId(), is(fixture.originatingHearingId()));
-
-            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
-
-            final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
+            assertThat(indexOf(enteredAgain, ConvictionDateAdded.class), is(-1));
+            final Offence offence = fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G)))), 0, 0);
             assertThat(offence.getIndicatedPlea(), is(nullValue()));
             assertThat(offence.getConvictionDate(), is(nullValue()));
         }
 
         @Test
-        void unchangedVerdictEnteredAtTheHearingIsStillEnteredAtTheHearing() {
-            // the UI sends a verdict only when the adviser changes it, so a verdict is always entered at the hearing
+        void verdictWithTheClonedValueIsClearedOnGrant() {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
-            fixture.enterVerdict(0, 0, GUILTY);
 
-            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
+            final List<Object> enteredAgain = fixture.enterVerdict(0, 0, GUILTY);
 
-            final Offence offence = fixture.sharedApplicationOffence(shared, 0, 0);
-            assertThat(offence.getVerdict().getOriginatingHearingId(), is(fixture.hearingId()));
-            assertThat(offence.getPlea(), is(nullValue()));
+            assertThat(indexOf(enteredAgain, ConvictionDateAdded.class), is(-1));
+            assertThat(indexOf(enteredAgain, ConvictionDateRemoved.class), is(-1));
+            assertCleared(fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G)))), 0, 0));
         }
 
         @Test
-        void outsideAStatDecAResubmittedPleaIsEnteredAtTheHearingAsBefore() {
+        void outsideAStatDecAPleaWithTheClonedValueStillSetsTheConvictionDate() {
             final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1).initiate();
 
-            fixture.resubmitHeldPlea(0, 0);
-
-            assertThat(fixture.aggregateApplicationOffence(0, 0).getPlea().getOriginatingHearingId(), is(fixture.hearingId()));
+            assertThat(indexOf(fixture.enterPlea(0, 0, GUILTY), ConvictionDateAdded.class), is(not(-1)));
         }
     }
 

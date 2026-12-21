@@ -3,11 +3,13 @@ package uk.gov.moj.cpp.hearing.domain.aggregate.util;
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isUnchangedClonedValue;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.hasSameValue;
 
 import uk.gov.justice.core.courts.IndicatedPlea;
 import uk.gov.justice.core.courts.IndicatedPleaValue;
 import uk.gov.justice.core.courts.Plea;
+import uk.gov.justice.core.courts.Verdict;
+import uk.gov.justice.core.courts.VerdictType;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -22,35 +24,44 @@ class ApplicationClonedValuesTest {
     private static final LocalDate HEARING_DATE = LocalDate.of(2026, 12, 18);
 
     @Test
-    void pleaWithTheClonedValueDatedTheHearingDateIsUnchanged() {
-        assertThat(isUnchangedClonedValue(plea("GUILTY", CLONED_FROM, CLONED_DATE), plea("GUILTY", CLONED_FROM, HEARING_DATE), HEARING_ID), is(true));
-        assertThat(isUnchangedClonedValue(plea("GUILTY", null, CLONED_DATE), plea("GUILTY", null, HEARING_DATE), HEARING_ID), is(true));
+    void pleasHaveTheSameValueOnTheSamePleaValueOnlyWhateverTheirDateAndOrigin() {
+        final Plea cloned = plea("GUILTY", CLONED_FROM, CLONED_DATE);
+
+        assertThat(hasSameValue(cloned, plea("GUILTY", HEARING_ID, HEARING_DATE)), is(true));
+        assertThat(hasSameValue(cloned, plea("NOT_GUILTY", HEARING_ID, HEARING_DATE)), is(false));
+        assertThat(hasSameValue((Plea) null, cloned), is(false));
     }
 
     @Test
-    void pleaWithAnotherValueIsChanged() {
-        assertThat(isUnchangedClonedValue(plea("GUILTY", CLONED_FROM, CLONED_DATE), plea("NOT_GUILTY", CLONED_FROM, HEARING_DATE), HEARING_ID), is(false));
-    }
-
-    @Test
-    void pleaEnteredAtThisHearingIsNotCloned() {
-        assertThat(isUnchangedClonedValue(plea("GUILTY", HEARING_ID, HEARING_DATE), plea("GUILTY", null, HEARING_DATE), HEARING_ID), is(false));
-    }
-
-    @Test
-    void withoutACurrentOrSubmittedPleaNothingIsUnchanged() {
-        assertThat(isUnchangedClonedValue(null, plea("GUILTY", null, HEARING_DATE), HEARING_ID), is(false));
-        assertThat(isUnchangedClonedValue(plea("GUILTY", CLONED_FROM, CLONED_DATE), (Plea) null, HEARING_ID), is(false));
-    }
-
-    @Test
-    void indicatedPleaIsUnchangedOnTheSameValueOnly() {
+    void indicatedPleasHaveTheSameValueOnTheSameIndicatedPleaValueOnly() {
         final IndicatedPlea cloned = indicatedPlea(IndicatedPleaValue.INDICATED_GUILTY, CLONED_FROM, CLONED_DATE);
 
-        assertThat(isUnchangedClonedValue(cloned, indicatedPlea(IndicatedPleaValue.INDICATED_GUILTY, null, HEARING_DATE), HEARING_ID), is(true));
-        assertThat(isUnchangedClonedValue(cloned, indicatedPlea(IndicatedPleaValue.INDICATED_NOT_GUILTY, null, HEARING_DATE), HEARING_ID), is(false));
-        assertThat(isUnchangedClonedValue(indicatedPlea(IndicatedPleaValue.INDICATED_GUILTY, HEARING_ID, HEARING_DATE),
-                indicatedPlea(IndicatedPleaValue.INDICATED_GUILTY, null, HEARING_DATE), HEARING_ID), is(false));
+        assertThat(hasSameValue(cloned, indicatedPlea(IndicatedPleaValue.INDICATED_GUILTY, HEARING_ID, HEARING_DATE)), is(true));
+        assertThat(hasSameValue(cloned, indicatedPlea(IndicatedPleaValue.INDICATED_NOT_GUILTY, HEARING_ID, HEARING_DATE)), is(false));
+        assertThat(hasSameValue((IndicatedPlea) null, cloned), is(false));
+    }
+
+    @Test
+    void verdictsHaveTheSameValueOnTheSameVerdictTypeOnly() {
+        final UUID guilty = randomUUID();
+        final Verdict cloned = verdict(guilty, CLONED_FROM, CLONED_DATE);
+
+        assertThat(hasSameValue(cloned, verdict(guilty, HEARING_ID, HEARING_DATE)), is(true));
+        assertThat(hasSameValue(cloned, verdict(randomUUID(), HEARING_ID, HEARING_DATE)), is(false));
+        assertThat(hasSameValue((Verdict) null, cloned), is(false));
+    }
+
+    @Test
+    void aDeletedVerdictNeverHasTheSameValue() {
+        final UUID guilty = randomUUID();
+        final Verdict deleted = verdict(guilty, HEARING_ID, HEARING_DATE).setIsDeleted(true);
+
+        assertThat(hasSameValue(verdict(guilty, CLONED_FROM, CLONED_DATE), deleted), is(false));
+    }
+
+    private static Verdict verdict(final UUID verdictTypeId, final UUID originatingHearingId, final LocalDate verdictDate) {
+        return Verdict.verdict().withOffenceId(randomUUID()).withOriginatingHearingId(originatingHearingId).withVerdictDate(verdictDate)
+                .withVerdictType(VerdictType.verdictType().withId(verdictTypeId).withCategoryType("GUILTY").build()).build();
     }
 
     private static Plea plea(final String pleaValue, final UUID originatingHearingId, final LocalDate pleaDate) {
