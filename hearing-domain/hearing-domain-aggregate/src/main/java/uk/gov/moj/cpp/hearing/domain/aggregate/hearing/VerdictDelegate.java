@@ -112,7 +112,7 @@ public class VerdictDelegate implements Serializable {
 
         events.add(verdictUpsert);
 
-        if (!hasClonedValue(verdict)) {
+        if (!hasSameValueAsStatDecClone(verdict)) {
             addOrRemoveConvictionDate(hearingId, verdict, guiltyPleaTypes, events, true);
         }
 
@@ -124,7 +124,7 @@ public class VerdictDelegate implements Serializable {
      * entered at this hearing, but changes no conviction date: the grant clears it with the cloned values (see
      * ApplicationClonedValuesAdjuster).
      */
-    private boolean hasClonedValue(final Verdict verdict) {
+    private boolean hasSameValueAsStatDecClone(final Verdict verdict) {
         return clonedValuesOnStatDecApplication(this.momento, verdict.getOffenceId())
                 .map(cloned -> hasSameValue(cloned.getVerdict(), verdict)).orElse(false);
     }

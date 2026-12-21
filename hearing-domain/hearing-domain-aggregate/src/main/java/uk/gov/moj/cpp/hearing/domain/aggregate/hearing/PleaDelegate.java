@@ -172,13 +172,13 @@ public class PleaDelegate implements Serializable {
 
         if (!isCivil) {
             if (nonNull(plea)) {
-                if (!hasClonedValue(offenceId, plea)) {
+                if (!hasSameValueAsStatDecClone(offenceId, plea)) {
                     addConvictionDateEventForPlea(hearingId, guiltyPleaTypes, offenceId, prosecutionCaseId, courtApplicationId, events, plea);
                 }
             } else if (nonNull(pleaToUpdate.getIndicatedPlea()) ) {
                 // indicated plea logic for updating conviction dates is not changing as it is out of scope for DD-2825
                 // and will be covered under a separate CR
-                if (!hasClonedValue(offenceId, pleaToUpdate.getIndicatedPlea())) {
+                if (!hasSameValueAsStatDecClone(offenceId, pleaToUpdate.getIndicatedPlea())) {
                     addConvictionDateEventForIndicatedPlea(hearingId, pleaToUpdate, offenceId, prosecutionCaseId, courtApplicationId, events);
                 }
             } else if (canRemoveConvictionDate(offenceId, courtApplicationId)) {
@@ -199,14 +199,14 @@ public class PleaDelegate implements Serializable {
      * at this hearing, but sets no conviction date: the hearing UI re-sends it unchanged when anything else on the
      * offence changes, and the grant clears it with the cloned values (see ApplicationClonedValuesAdjuster).
      */
-    private boolean hasClonedValue(final UUID offenceId, final Plea plea) {
+    private boolean hasSameValueAsStatDecClone(final UUID offenceId, final Plea plea) {
         return clonedValuesOnStatDecApplication(this.momento, offenceId).map(cloned -> hasSameValue(cloned.getPlea(), plea)).orElse(false);
     }
 
     /**
-     * See {@link #hasClonedValue(UUID, Plea)}: the indicated plea.
+     * See {@link #hasSameValueAsStatDecClone(UUID, Plea)}: the indicated plea.
      */
-    private boolean hasClonedValue(final UUID offenceId, final IndicatedPlea indicatedPlea) {
+    private boolean hasSameValueAsStatDecClone(final UUID offenceId, final IndicatedPlea indicatedPlea) {
         return clonedValuesOnStatDecApplication(this.momento, offenceId).map(cloned -> hasSameValue(cloned.getIndicatedPlea(), indicatedPlea)).orElse(false);
     }
 
