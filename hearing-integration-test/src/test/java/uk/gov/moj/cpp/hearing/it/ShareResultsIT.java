@@ -146,6 +146,7 @@ import uk.gov.justice.core.courts.Organisation;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.Plea;
+import uk.gov.justice.core.courts.PleaModel;
 import uk.gov.justice.core.courts.Prompt;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.ProsecutionCounsel;
@@ -1967,6 +1968,12 @@ public class ShareResultsIT extends AbstractIT {
         final Hearing hearing = statDec.hearing;
         final LocalDate hearingDay = statDec.hearingDate;
 
+        // the hearing UI re-submits an offence's cloned plea, its value unchanged, with the allocation decision it
+        // fills in (CHD-3552): it is entered at this hearing, but its value is the cloned one, so it is still cleared
+        // and restored below
+        final UUID resubmittedOffenceId = statDec.offenceIds.get(0);
+        resubmitClonedPleaAsTheHearingUiDoes(statDec, resubmittedOffenceId);
+
         final SaveDraftResultCommand grantedDraft = applicationLevelDraftResult(statDec, STAT_DEC_GRANTED_G_RESULT_DEF_ID);
         saveDaysDraftResult(grantedDraft);
         final Target grantedTarget = grantedDraft.getTarget();
@@ -1994,8 +2001,10 @@ public class ShareResultsIT extends AbstractIT {
             for (final UUID offenceId : statDec.offenceIds) {
                 final String offencePath = "offences.find { it.offenceId == '" + offenceId + "' }";
                 assertThat(adjusted.getString(offencePath + ".previous.plea.pleaValue"), is(GUILTY));
+                final UUID previousPleaOrigin = offenceId.equals(resubmittedOffenceId) ? hearing.getId() : statDec.clonedPleaOriginatingHearingId;
+                assertThat(adjusted.getString(offencePath + ".previous.plea.originatingHearingId"), is(previousPleaOrigin.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.indicatedPlea.indicatedPleaValue"), is(INDICATED_GUILTY.toString()));
-                assertThat(adjusted.getString(offencePath + ".previous.indicatedPlea.originatingHearingId"), is(statDec.clonedPleaOriginatingHearingId.toString()));
+                assertThat(adjusted.getString(offencePath + ".previous.indicatedPlea.originatingHearingId"), is(previousPleaOrigin.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.verdict.originatingHearingId"), is(statDec.clonedVerdictOriginatingHearingId.toString()));
                 assertThat(adjusted.getString(offencePath + ".previous.convictionDate"), is(statDec.clonedDate.toString()));
                 final Map<String, Object> adjustedValues = adjusted.getMap(offencePath + ".adjusted");
@@ -3950,6 +3959,33 @@ public class ShareResultsIT extends AbstractIT {
         setResultLine(target.getResultLines().get(0), findPrompt(statDec.resultDefinitions, resultDefinitionId),
                 resultDefinitionId, statDec.hearingDate);
         return draft;
+    }
+
+    /**
+     * What the hearing UI sends for a cloned offence whose plea and indicated plea the adviser did not change: the
+     * held plea and indicated plea dated the hearing date, with the allocation decision the form fills in.
+     */
+    private void resubmitClonedPleaAsTheHearingUiDoes(final ClonedStatDecHearing statDec, final UUID offenceId) {
+        final UpdatePleaCommand resubmitted = UpdatePleaCommand.updatePleaCommand()
+                .setHearingId(statDec.hearing.getId())
+                .setPleas(singletonList(PleaModel.pleaModel()
+                        .withOffenceId(offenceId)
+                        .withAllocationDecision(CoreTestTemplates.allocationDecision(offenceId).build())
+                        .withPlea(Plea.plea()
+                                .withOffenceId(offenceId)
+                                .withOriginatingHearingId(statDec.clonedPleaOriginatingHearingId)
+                                .withPleaDate(statDec.hearingDate)
+                                .withPleaValue(GUILTY)
+                                .build())
+                        .withIndicatedPlea(IndicatedPlea.indicatedPlea()
+                                .withOffenceId(offenceId)
+                                .withOriginatingHearingId(statDec.clonedPleaOriginatingHearingId)
+                                .withIndicatedPleaDate(statDec.hearingDate)
+                                .withIndicatedPleaValue(INDICATED_GUILTY)
+                                .withSource(Source.IN_COURT)
+                                .build())
+                        .build()));
+        updatePlea(getRequestSpec(), statDec.hearing.getId(), offenceId, resubmitted, statDec.applicationId);
     }
 
     private static final class ClonedStatDecHearing {

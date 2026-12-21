@@ -569,7 +569,8 @@ final class ClonedValuesFixture {
                 .withOriginatingHearingId(originatingHearingId)
                 .withVerdictDate(verdictDate)
                 .withVerdictType(VerdictType.verdictType()
-                        .withId(randomUUID())
+                        // one id per verdict type, as in reference data
+                        .withId(UUID.nameUUIDFromBytes(categoryType.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                         .withCategoryType(categoryType)
                         .withCategory(categoryType)
                         .build())

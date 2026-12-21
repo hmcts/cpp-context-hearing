@@ -5,6 +5,8 @@ import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 import static uk.gov.justice.core.courts.IndicatedPleaValue.INDICATED_GUILTY;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.hasSameValue;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.clonedValuesOnStatDecApplication;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.PleaVerdictUtil.isGuiltyVerdict;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded.convictionDateAdded;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateRemoved.convictionDateRemoved;
@@ -170,11 +172,15 @@ public class PleaDelegate implements Serializable {
 
         if (!isCivil) {
             if (nonNull(plea)) {
-                addConvictionDateEventForPlea(hearingId, guiltyPleaTypes, offenceId, prosecutionCaseId, courtApplicationId, events, plea);
+                if (!hasSameValueAsStatDecClone(offenceId, plea)) {
+                    addConvictionDateEventForPlea(hearingId, guiltyPleaTypes, offenceId, prosecutionCaseId, courtApplicationId, events, plea);
+                }
             } else if (nonNull(pleaToUpdate.getIndicatedPlea()) ) {
                 // indicated plea logic for updating conviction dates is not changing as it is out of scope for DD-2825
                 // and will be covered under a separate CR
-                addConvictionDateEventForIndicatedPlea(hearingId, pleaToUpdate, offenceId, prosecutionCaseId, courtApplicationId, events);
+                if (!hasSameValueAsStatDecClone(offenceId, pleaToUpdate.getIndicatedPlea())) {
+                    addConvictionDateEventForIndicatedPlea(hearingId, pleaToUpdate, offenceId, prosecutionCaseId, courtApplicationId, events);
+                }
             } else if (canRemoveConvictionDate(offenceId, courtApplicationId)) {
                 events.add(
                         convictionDateRemoved()
@@ -186,6 +192,22 @@ public class PleaDelegate implements Serializable {
         }
 
         return events.stream();
+    }
+
+    /**
+     * Whether the plea has the value the offence was cloned with on a STAT DEC application. Such a plea is still entered
+     * at this hearing, but sets no conviction date: the hearing UI re-sends it unchanged when anything else on the
+     * offence changes, and the grant clears it with the cloned values (see ApplicationClonedValuesAdjuster).
+     */
+    private boolean hasSameValueAsStatDecClone(final UUID offenceId, final Plea plea) {
+        return clonedValuesOnStatDecApplication(this.momento, offenceId).map(cloned -> hasSameValue(cloned.getPlea(), plea)).orElse(false);
+    }
+
+    /**
+     * See {@link #hasSameValueAsStatDecClone(UUID, Plea)}: the indicated plea.
+     */
+    private boolean hasSameValueAsStatDecClone(final UUID offenceId, final IndicatedPlea indicatedPlea) {
+        return clonedValuesOnStatDecApplication(this.momento, offenceId).map(cloned -> hasSameValue(cloned.getIndicatedPlea(), indicatedPlea)).orElse(false);
     }
 
     private void addConvictionDateEventForIndicatedPlea(final UUID hearingId, final PleaModel pleaModel, final UUID offenceId, final UUID prosecutionCaseId, final UUID courtApplicationId, final List<Object> events) {

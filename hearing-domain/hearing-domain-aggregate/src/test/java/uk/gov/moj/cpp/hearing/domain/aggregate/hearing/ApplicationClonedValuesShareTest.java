@@ -10,6 +10,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
@@ -18,6 +19,7 @@ import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixtur
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.G;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.GUILTY;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.NOT_GUILTY;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.REOPEN;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.RFSD;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.STAT_DEC;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.STAT_DEC_SJP;
@@ -34,6 +36,8 @@ import uk.gov.justice.core.courts.IndicatedPleaValue;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.aggregate.hearing.ClonedValuesFixture.SubjectType;
+import uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded;
+import uk.gov.moj.cpp.hearing.domain.event.ConvictionDateRemoved;
 import uk.gov.moj.cpp.hearing.domain.event.result.ApplicationOffenceValues;
 import uk.gov.moj.cpp.hearing.domain.event.result.ResultsSharedV3;
 
@@ -170,7 +174,8 @@ class ApplicationClonedValuesShareTest {
         void guiltyPleaEnteredWhenCaseApplicationAndHearingAreOnTheSameDayKeepsItsConvictionDate() {
             // case concluded, application received and heard on the same day: the guilty plea sets a conviction date
             // equal to the cloned one, but it was set at this hearing, so it is kept with the plea
-            final ClonedValuesFixture fixture = new ClonedValuesFixture()
+            // (cloned with no plea: a guilty plea with the cloned value is cleared, see ClonedValueEnteredAgain)
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedProvedSjpOffences()
                     .withClonedConvictionDateOnApplicationReceivedDate().withHearingOnApplicationReceivedDate()
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             fixture.enterPlea(0, 0, GUILTY);
@@ -492,7 +497,8 @@ class ApplicationClonedValuesShareTest {
         @ParameterizedTest(name = "indicated plea {0} entered at the hearing is kept on grant, with the conviction date it sets")
         @EnumSource(value = IndicatedPleaValue.class, names = {"INDICATED_GUILTY", "INDICATED_NOT_GUILTY"})
         void indicatedPleaEnteredAtTheHearingIsKeptOnGrant(final IndicatedPleaValue entered) {
-            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
+            // cloned with no indicated plea: one with the cloned value is cleared, see ClonedValueEnteredAgain
+            final ClonedValuesFixture fixture = new ClonedValuesFixture()
                     .withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
             fixture.enterIndicatedPlea(0, 0, entered);
 
@@ -589,6 +595,70 @@ class ApplicationClonedValuesShareTest {
                 present.add("verdict");
             }
             return present;
+        }
+    }
+
+    /**
+     * A plea, indicated plea or verdict entered at the hearing with the value the offence was cloned with is not a new
+     * value (CHD-3552): the hearing UI re-sends every offence's plea, unchanged, when the adviser changes one. It sets
+     * no conviction date, and the grant clears it.
+     */
+    @Nested
+    class ClonedValueEnteredAgain {
+
+        @ParameterizedTest(name = "plea with the cloned value, entered alongside changed ones, is cleared on grant - {0}")
+        @ValueSource(strings = {STAT_DEC, STAT_DEC_SJP})
+        void pleaWithTheClonedValueIsClearedOnGrant(final String type) {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(type, SubjectType.INDIVIDUAL, 3).initiate();
+            fixture.enterPlea(0, 0, NOT_GUILTY);
+            fixture.enterPlea(0, 1, NOT_GUILTY);
+
+            final List<Object> enteredAgain = fixture.enterPlea(0, 2, GUILTY);
+
+            assertThat(indexOf(enteredAgain, ConvictionDateAdded.class), is(-1));
+            assertThat(indexOf(enteredAgain, ConvictionDateRemoved.class), is(-1));
+            assertThat(fixture.aggregateApplicationOffence(0, 2).getConvictionDate(), is(fixture.originalConvictionDate()));
+
+            final ResultsSharedV3 shared = resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G))));
+
+            for (final int offence : List.of(0, 1)) {
+                assertThat(fixture.sharedApplicationOffence(shared, 0, offence).getPlea().getPleaValue(), is(NOT_GUILTY));
+            }
+            assertCleared(fixture.sharedApplicationOffence(shared, 0, 2));
+            for (final ClonedValuesFixture aggregate : List.of(fixture, fixture.replayed())) {
+                assertThat(aggregate.aggregateCurrentValues(0, 2), is(ApplicationOffenceValues.NONE));
+            }
+        }
+
+        @Test
+        void indicatedPleaWithTheClonedValueIsClearedOnGrant() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withClonedIndicatedGuilty()
+                    .withApplication(STAT_DEC_SJP, SubjectType.INDIVIDUAL, 1).initiate();
+
+            final List<Object> enteredAgain = fixture.enterIndicatedPlea(0, 0, IndicatedPleaValue.INDICATED_GUILTY);
+
+            assertThat(indexOf(enteredAgain, ConvictionDateAdded.class), is(-1));
+            final Offence offence = fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G)))), 0, 0);
+            assertThat(offence.getIndicatedPlea(), is(nullValue()));
+            assertThat(offence.getConvictionDate(), is(nullValue()));
+        }
+
+        @Test
+        void verdictWithTheClonedValueIsClearedOnGrant() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(STAT_DEC, SubjectType.INDIVIDUAL, 1).initiate();
+
+            final List<Object> enteredAgain = fixture.enterVerdict(0, 0, GUILTY);
+
+            assertThat(indexOf(enteredAgain, ConvictionDateAdded.class), is(-1));
+            assertThat(indexOf(enteredAgain, ConvictionDateRemoved.class), is(-1));
+            assertCleared(fixture.sharedApplicationOffence(resultsShared(fixture.share(singletonList(fixture.applicationResult(0, G)))), 0, 0));
+        }
+
+        @Test
+        void outsideAStatDecAPleaWithTheClonedValueStillSetsTheConvictionDate() {
+            final ClonedValuesFixture fixture = new ClonedValuesFixture().withApplication(REOPEN, SubjectType.INDIVIDUAL, 1).initiate();
+
+            assertThat(indexOf(fixture.enterPlea(0, 0, GUILTY), ConvictionDateAdded.class), is(not(-1)));
         }
     }
 

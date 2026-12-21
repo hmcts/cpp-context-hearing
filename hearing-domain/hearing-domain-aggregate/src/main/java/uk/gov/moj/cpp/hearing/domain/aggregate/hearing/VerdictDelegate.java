@@ -3,6 +3,8 @@ package uk.gov.moj.cpp.hearing.domain.aggregate.hearing;
 import static java.util.Collections.emptyList;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.clonedValuesOnStatDecApplication;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.hasSameValue;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.PleaVerdictUtil.isGuiltyVerdict;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded.convictionDateAdded;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateRemoved.convictionDateRemoved;
@@ -110,9 +112,21 @@ public class VerdictDelegate implements Serializable {
 
         events.add(verdictUpsert);
 
-        addOrRemoveConvictionDate(hearingId, verdict, guiltyPleaTypes, events, true);
+        if (!hasSameValueAsStatDecClone(verdict)) {
+            addOrRemoveConvictionDate(hearingId, verdict, guiltyPleaTypes, events, true);
+        }
 
         return events.stream();
+    }
+
+    /**
+     * Whether the verdict has the value the offence was cloned with on a STAT DEC application. Such a verdict is still
+     * entered at this hearing, but changes no conviction date: the grant clears it with the cloned values (see
+     * ApplicationClonedValuesAdjuster).
+     */
+    private boolean hasSameValueAsStatDecClone(final Verdict verdict) {
+        return clonedValuesOnStatDecApplication(this.momento, verdict.getOffenceId())
+                .map(cloned -> hasSameValue(cloned.getVerdict(), verdict)).orElse(false);
     }
 
 
