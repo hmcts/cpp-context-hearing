@@ -5,6 +5,8 @@ import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 import static uk.gov.justice.core.courts.IndicatedPleaValue.INDICATED_GUILTY;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isStatDecApplicationOffence;
+import static uk.gov.moj.cpp.hearing.domain.aggregate.util.ApplicationClonedValues.isUnchangedClonedValue;
 import static uk.gov.moj.cpp.hearing.domain.aggregate.util.PleaVerdictUtil.isGuiltyVerdict;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateAdded.convictionDateAdded;
 import static uk.gov.moj.cpp.hearing.domain.event.ConvictionDateRemoved.convictionDateRemoved;
@@ -157,7 +159,14 @@ public class PleaDelegate implements Serializable {
             courtApplicationId = pleaModel.getApplicationId();
             prosecutionCaseId = null;
         }
+        final boolean statDecApplicationOffence = isStatDecApplicationOffence(this.momento.getHearing(), offenceId);
+        final boolean unchangedClonedPlea = statDecApplicationOffence
+                && isUnchangedClonedValue(this.momento.getPleas().get(offenceId), pleaModel.getPlea(), hearingId);
+        final boolean unchangedClonedIndicatedPlea = statDecApplicationOffence
+                && isUnchangedClonedValue(this.momento.getIndicatedPlea().get(offenceId), pleaModel.getIndicatedPlea(), hearingId);
+
         setOriginatingHearingId(hearingId, pleaModel);
+        keepClonedValues(pleaModel, unchangedClonedPlea, unchangedClonedIndicatedPlea);
 
         final boolean isCivil = isCivilCase();
         final PleaModel pleaToUpdate = isCivil ? pleaModel.setAllocationDecision(null) : pleaModel;
@@ -170,11 +179,15 @@ public class PleaDelegate implements Serializable {
 
         if (!isCivil) {
             if (nonNull(plea)) {
-                addConvictionDateEventForPlea(hearingId, guiltyPleaTypes, offenceId, prosecutionCaseId, courtApplicationId, events, plea);
+                if (!unchangedClonedPlea) {
+                    addConvictionDateEventForPlea(hearingId, guiltyPleaTypes, offenceId, prosecutionCaseId, courtApplicationId, events, plea);
+                }
             } else if (nonNull(pleaToUpdate.getIndicatedPlea()) ) {
                 // indicated plea logic for updating conviction dates is not changing as it is out of scope for DD-2825
                 // and will be covered under a separate CR
-                addConvictionDateEventForIndicatedPlea(hearingId, pleaToUpdate, offenceId, prosecutionCaseId, courtApplicationId, events);
+                if (!unchangedClonedIndicatedPlea) {
+                    addConvictionDateEventForIndicatedPlea(hearingId, pleaToUpdate, offenceId, prosecutionCaseId, courtApplicationId, events);
+                }
             } else if (canRemoveConvictionDate(offenceId, courtApplicationId)) {
                 events.add(
                         convictionDateRemoved()
@@ -264,6 +277,21 @@ public class PleaDelegate implements Serializable {
         }
         if (nonNull(pleaModel.getAllocationDecision())) {
             pleaModel.getAllocationDecision().setOriginatingHearingId(hearingId);
+        }
+    }
+
+    /**
+     * A plea or indicated plea on a STAT DEC application offence that leaves the cloned one unchanged (the hearing UI can
+     * re-submit every offence's plea when one is changed) keeps the cloned value and its originating hearing, so it
+     * is still cleared when the STAT DEC is granted. Anything else submitted with it, such as an allocation
+     * decision, is entered as usual.
+     */
+    private void keepClonedValues(final PleaModel pleaModel, final boolean unchangedClonedPlea, final boolean unchangedClonedIndicatedPlea) {
+        if (unchangedClonedPlea) {
+            pleaModel.setPlea(Plea.plea().withValuesFrom(this.momento.getPleas().get(pleaModel.getOffenceId())).build());
+        }
+        if (unchangedClonedIndicatedPlea) {
+            pleaModel.setIndicatedPlea(IndicatedPlea.indicatedPlea().withValuesFrom(this.momento.getIndicatedPlea().get(pleaModel.getOffenceId())).build());
         }
     }
 
