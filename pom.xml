@@ -25,13 +25,13 @@
         <datafactory.version>0.8</datafactory.version>
         <commons.fileupload.version>1.3.3</commons.fileupload.version>
         <authorisation.service.version>0.1.96</authorisation.service.version>
-        <coredomain.version>17.104.6-CHD-2786-SNAPSHOT</coredomain.version>
+        <coredomain.version>17.104.7-CHD-2786-SNAPSHOT</coredomain.version>
         <referencedata.version>17.104.149</referencedata.version>
         <material.version>17.0.75</material.version>
         <results.version>17.104.116</results.version>
         <notification.notify.version>17.0.1</notification.notify.version>
         <stagingenforcement.version>17.104.81</stagingenforcement.version>
-        <progression.version>17.104.308</progression.version>
+        <progression.version>17.104.327</progression.version>
         <jaxb.version>2.2.11</jaxb.version>
         <org.xmlunit.version>2.6.3</org.xmlunit.version>
         <sardine.version>5.7</sardine.version>
