@@ -160,7 +160,7 @@ public class InitiateHearingEventListenerTest {
         final ArgumentCaptor<Hearing> hearingExArgumentCaptor = ArgumentCaptor.forClass(Hearing.class);
 
         verify(hearingRepository, times(1)).save(hearingExArgumentCaptor.capture());
-        verify(hearingApplicationRepository, never()).save(any());
+        verify(hearingApplicationRepository, never()).insertIfAbsent(any(), any());
     }
 
     @Test
@@ -177,7 +177,42 @@ public class InitiateHearingEventListenerTest {
         final ArgumentCaptor<Hearing> hearingExArgumentCaptor = ArgumentCaptor.forClass(Hearing.class);
 
         verify(hearingRepository, times(1)).save(hearingExArgumentCaptor.capture());
-        verify(hearingApplicationRepository).save(any());
+        verify(hearingApplicationRepository).insertIfAbsent(any(UUID.class), eq(hearing.getId()));
+    }
+
+    @Test
+    public void shouldNotResaveHearingWhenInitRedeliveredButShouldEnsureLinkRowsPresent() {
+
+        final InitiateHearingCommand command = minimumInitiateHearingTemplate();
+        final uk.gov.justice.core.courts.Hearing hearing = command.getHearing();
+
+        final Hearing existing = new Hearing();
+        existing.setId(hearing.getId());
+        when(hearingRepository.findOptionalBy(hearing.getId())).thenReturn(Optional.of(existing));
+
+        initiateHearingEventListener.newHearingInitiated(getInitiateHearingJsonEnvelope(hearing));
+
+        verify(hearingJPAMapper, never()).toJPA(any(uk.gov.justice.core.courts.Hearing.class));
+        verify(hearingRepository, never()).save(any(Hearing.class));
+        // ON CONFLICT DO NOTHING is called regardless — idempotency is handled at DB level
+        verify(hearingApplicationRepository).insertIfAbsent(any(UUID.class), eq(hearing.getId()));
+    }
+
+    @Test
+    public void shouldBeFullyIdempotentWhenHearingAndLinkRowsAlreadyExist() {
+
+        final InitiateHearingCommand command = minimumInitiateHearingTemplate();
+        final uk.gov.justice.core.courts.Hearing hearing = command.getHearing();
+
+        final Hearing existing = new Hearing();
+        existing.setId(hearing.getId());
+        when(hearingRepository.findOptionalBy(hearing.getId())).thenReturn(Optional.of(existing));
+
+        initiateHearingEventListener.newHearingInitiated(getInitiateHearingJsonEnvelope(hearing));
+
+        verify(hearingRepository, never()).save(any(Hearing.class));
+        // ON CONFLICT DO NOTHING means no exception and no duplicate row — DB enforces idempotency
+        verify(hearingApplicationRepository).insertIfAbsent(any(UUID.class), eq(hearing.getId()));
     }
 
     @Test
@@ -185,9 +220,12 @@ public class InitiateHearingEventListenerTest {
 
         final List<ProsecutionCase> prosecutionCases = new ArrayList<>();
         prosecutionCases.add(ProsecutionCase.prosecutionCase().withId(UUID.randomUUID()).build());
-        final HearingExtended hearingExtended = new HearingExtended(UUID.randomUUID(),null, null, null, CourtApplication.courtApplication().withId(UUID.randomUUID()).build(), prosecutionCases, null);
+        final UUID hearingId = UUID.randomUUID();
+        final UUID courtApplicationId = UUID.randomUUID();
+        final HearingExtended hearingExtended = new HearingExtended(hearingId,null, null, null, CourtApplication.courtApplication().withId(courtApplicationId).build(), prosecutionCases, null);
 
         Hearing hearing = new Hearing();
+        hearing.setId(hearingId);
         hearing.setCourtApplicationsJson("zyz");
         final String expectedUpdatedCourtApplicationJson = "abcdef";
         final Set<uk.gov.moj.cpp.hearing.persist.entity.ha.ProsecutionCase> prosecutionCaseSet = new HashSet<>();
@@ -205,6 +243,8 @@ public class InitiateHearingEventListenerTest {
 
         final String updatedCourtApplicationsJson = hearingExArgumentCaptor.getValue().getCourtApplicationsJson();
         assertThat(updatedCourtApplicationsJson, is(expectedUpdatedCourtApplicationJson));
+
+        verify(hearingApplicationRepository).insertIfAbsent(courtApplicationId, hearingId);
     }
 
     @Test
@@ -710,6 +750,7 @@ public class InitiateHearingEventListenerTest {
         final ApplicationDetailChanged applicationDetailChanged = new ApplicationDetailChanged(UUID.randomUUID(), CourtApplication.courtApplication().withId(UUID.randomUUID()).build());
 
         Hearing hearing = new Hearing();
+        hearing.setId(UUID.randomUUID());
         hearing.setCourtApplicationsJson("zyz");
         final String expectedUpdatedCourtApplicationJson = "abcdef";
         when(hearingRepository.findOptionalBy(applicationDetailChanged.getHearingId())).thenReturn(Optional.of(hearing));
@@ -721,6 +762,7 @@ public class InitiateHearingEventListenerTest {
         verify(hearingRepository, times(1)).save(hearingExArgumentCaptor.capture());
         final String updatedCourtApplicationsJson = hearingExArgumentCaptor.getValue().getCourtApplicationsJson();
         assertThat(updatedCourtApplicationsJson, is(expectedUpdatedCourtApplicationJson));
+        verify(hearingApplicationRepository).insertIfAbsent(eq(applicationDetailChanged.getCourtApplication().getId()), any(UUID.class));
     }
 
     @Test
@@ -733,9 +775,11 @@ public class InitiateHearingEventListenerTest {
         final ApplicationLaareferenceUpdated applicationDetailChanged = new ApplicationLaareferenceUpdated(UUID.randomUUID(), applicationId, subjectId, offenceId, laaReference);
 
         Hearing hearing = new Hearing();
+        hearing.setId(UUID.randomUUID());
         hearing.setCourtApplicationsJson("zyz");
         final String expectedUpdatedCourtApplicationJson = "abcdef";
         CourtApplication persistedApplication = CourtApplication.courtApplication()
+                .withId(applicationId)
                 .withSubject(CourtApplicationParty.courtApplicationParty().withId(subjectId).build())
                 .withCourtApplicationCases(buildCourtApplicationCases(offenceId, laaReference))
                 .build();
@@ -749,6 +793,7 @@ public class InitiateHearingEventListenerTest {
         verify(hearingRepository, times(1)).save(hearingExArgumentCaptor.capture());
         final String updatedCourtApplicationsJson = hearingExArgumentCaptor.getValue().getCourtApplicationsJson();
         assertThat(updatedCourtApplicationsJson, is(expectedUpdatedCourtApplicationJson));
+        verify(hearingApplicationRepository).insertIfAbsent(eq(applicationId), any(UUID.class));
     }
 
     @Test
