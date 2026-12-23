@@ -515,7 +515,8 @@ public class ShareResultsV2IT extends AbstractIT {
         try (final Utilities.EventListener publicEventResultedListener = listenFor("public.events.hearing.hearing-resulted")
                 .withFilter(convertStringTo(PublicHearingResultedV2.class, isBean(PublicHearingResultedV2.class)
                         .with(PublicHearingResultedV2::getHearing, isBean(Hearing.class)
-                                .with(Hearing::getId, is(hearing.getId())))))) {
+                                .with(Hearing::getId, is(hearing.getId())))
+                        .with(PublicHearingResultedV2::getHearingDay, is(laterHearingDay))))) {
 
             shareDaysResultWithCourtClerk(hearing, asList(offence1Later.getTarget(), offence3Later.getTarget()), laterHearingDay);
 
@@ -581,7 +582,8 @@ public class ShareResultsV2IT extends AbstractIT {
         try (final Utilities.EventListener publicEventResultedListener = listenFor("public.events.hearing.hearing-resulted")
                 .withFilter(convertStringTo(PublicHearingResultedV2.class, isBean(PublicHearingResultedV2.class)
                         .with(PublicHearingResultedV2::getHearing, isBean(Hearing.class)
-                                .with(Hearing::getId, is(hearing.getId())))))) {
+                                .with(Hearing::getId, is(hearing.getId())))
+                        .with(PublicHearingResultedV2::getHearingDay, is(thirdHearingDay))))) {
 
             shareDaysResultWithCourtClerk(hearing, thirdDayTargets, thirdHearingDay);
 
