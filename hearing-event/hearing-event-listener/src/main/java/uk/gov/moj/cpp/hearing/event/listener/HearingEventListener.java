@@ -47,8 +47,6 @@ import uk.gov.moj.cpp.hearing.mapping.TargetJPAMapper;
 import uk.gov.moj.cpp.hearing.mapping.exception.UnmatchedSittingDayException;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.DraftResult;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
-import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplication;
-import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplicationKey;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingSnapshotKey;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Offence;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.ProsecutionCase;
@@ -495,9 +493,9 @@ public class HearingEventListener {
                 .convert(event.payloadAsJsonObject(), RegisteredHearingAgainstApplication.class);
 
         if(nonNull(hearingRepository.findBy(registeredHearingAgainstApplication.getHearingId()))) {
-            final HearingApplication hearingApplication = new HearingApplication();
-            hearingApplication.setId(new HearingApplicationKey(registeredHearingAgainstApplication.getApplicationId(), registeredHearingAgainstApplication.getHearingId()));
-            hearingApplicationRepository.save(hearingApplication);
+            hearingApplicationRepository.insertIfAbsent(
+                    registeredHearingAgainstApplication.getApplicationId(),
+                    registeredHearingAgainstApplication.getHearingId());
         }
     }
 

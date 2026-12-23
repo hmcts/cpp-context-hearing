@@ -77,7 +77,6 @@ import uk.gov.moj.cpp.hearing.mapping.TargetJPAMapper;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Defendant;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.DraftResult;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
-import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingApplication;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.HearingSnapshotKey;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Offence;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.ProsecutionCase;
@@ -164,8 +163,6 @@ public class HearingEventListenerTest {
     ArgumentCaptor<Hearing> saveHearingCaptor;
     @Captor
     ArgumentCaptor<DraftResult> draftResultCaptor;
-    @Captor
-    ArgumentCaptor<HearingApplication> saveHearingApplicationCaptor;
     @Spy
     private StringToJsonObjectConverter stringToJsonObjectConverter;
     @Spy
@@ -1180,10 +1177,7 @@ public class HearingEventListenerTest {
                 objectToJsonObjectConverter.convert(registeredHearingAgainstApplication)
         ));
 
-        verify(this.hearingApplicationRepository).save(saveHearingApplicationCaptor.capture());
-
-        assertThat(saveHearingApplicationCaptor.getValue().getId().getApplicationId(), is(applicationId));
-        assertThat(saveHearingApplicationCaptor.getValue().getId().getHearingId(), is(hearingId));
+        verify(this.hearingApplicationRepository).insertIfAbsent(applicationId, hearingId);
     }
 
     @Test
@@ -1198,7 +1192,7 @@ public class HearingEventListenerTest {
                 objectToJsonObjectConverter.convert(registeredHearingAgainstApplication)
         ));
 
-        verify(this.hearingApplicationRepository, never()).save(saveHearingApplicationCaptor.capture());
+        verify(this.hearingApplicationRepository, never()).insertIfAbsent(any(), any());
 
     }
 
