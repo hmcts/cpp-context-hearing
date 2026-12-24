@@ -30,6 +30,7 @@ import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.services.test.utils.core.http.RequestParams;
 import uk.gov.justice.services.test.utils.core.http.ResponseData;
 import uk.gov.moj.cpp.hearing.event.PublicHearingDraftResultSaved;
+import uk.gov.moj.cpp.hearing.it.Utilities.CommandBuilder;
 import uk.gov.moj.cpp.hearing.it.Utilities.EventListener;
 
 import java.io.IOException;
@@ -92,6 +93,15 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
     }
 
     @Test
+    public void shouldOnlyAcceptSaveDraftResultV2FromUserWithBulkResultingForEnforcementPermission() throws IOException {
+        final UUID hearingId = randomUUID();
+
+        saveDraftResultAs(hearingId, userWithPermission);
+
+        saveDraftResultCommand(hearingId, userWithoutPermission).executeForbidden();
+    }
+
+    @Test
     public void shouldOnlyAcceptShareResultsFromUserWithBulkResultingForEnforcementPermission() throws IOException {
         assertOnlyUserWithPermissionCanShare("hearing.share-results", "hearing.share-results.json");
     }
@@ -149,22 +159,34 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
     }
 
     private void saveDraftResult(final UUID hearingId) throws IOException {
+        saveDraftResultAs(hearingId, null);
+    }
+
+    /**
+     * Saves a draft result as the given user, or as the default logged-in user when {@code userId} is
+     * null, and waits until it has been saved.
+     */
+    private void saveDraftResultAs(final UUID hearingId, final UUID userId) throws IOException {
+        try (final EventListener draftResultSaved = listenFor("public.hearing.draft-result-saved")
+                .withFilter(convertStringTo(PublicHearingDraftResultSaved.class, isBean(PublicHearingDraftResultSaved.class)
+                        .with(PublicHearingDraftResultSaved::getHearingId, is(hearingId))))) {
+            saveDraftResultCommand(hearingId, userId).executeSuccessfully();
+
+            draftResultSaved.waitFor();
+        }
+    }
+
+    private CommandBuilder saveDraftResultCommand(final UUID hearingId, final UUID userId) throws IOException {
         final String draftResult = getStringFromResource("hearing.save-draft-result-v2.json")
                 .replaceAll("RESULT_LINE_ID", randomUUID().toString())
                 .replaceAll("HEARING_ID", hearingId.toString())
                 .replaceAll("CASE_ID", randomUUID().toString())
                 .replaceAll("OFFENCE_ID", randomUUID().toString());
 
-        try (final EventListener draftResultSaved = listenFor("public.hearing.draft-result-saved")
-                .withFilter(convertStringTo(PublicHearingDraftResultSaved.class, isBean(PublicHearingDraftResultSaved.class)
-                        .with(PublicHearingDraftResultSaved::getHearingId, is(hearingId))))) {
-            makeCommand(getRequestSpec(), "hearing.save-draft-result-v2")
-                    .ofType("application/vnd.hearing.save-draft-result-v2+json")
-                    .withArgs(hearingId, HEARING_DAY)
-                    .withPayload(draftResult)
-                    .executeSuccessfully();
-
-            draftResultSaved.waitFor();
-        }
+        return makeCommand(getRequestSpec(), "hearing.save-draft-result-v2")
+                .ofType("application/vnd.hearing.save-draft-result-v2+json")
+                .withArgs(hearingId, HEARING_DAY)
+                .withCppUserId(userId)
+                .withPayload(draftResult);
     }
 }
