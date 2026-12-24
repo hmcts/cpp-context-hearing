@@ -10,6 +10,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
+import static uk.gov.justice.core.courts.CustodialEstablishment.custodialEstablishment;
 import static uk.gov.justice.services.common.http.HeaderConstants.USER_ID;
 import static uk.gov.justice.services.test.utils.core.http.RequestParamsBuilder.requestParams;
 import static uk.gov.justice.services.test.utils.core.matchers.ResponsePayloadMatcher.payload;
@@ -19,29 +20,38 @@ import static uk.gov.moj.cpp.hearing.it.Utilities.listenFor;
 import static uk.gov.moj.cpp.hearing.it.Utilities.makeCommand;
 import static uk.gov.moj.cpp.hearing.test.CommandHelpers.h;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.InitiateHearingCommandTemplates.standardInitiateHearingTemplate;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.UpdateDefendantAttendanceCommandTemplates.updateDefendantAttendanceTemplate;
 import static uk.gov.moj.cpp.hearing.test.matchers.BeanMatcher.isBean;
 import static uk.gov.moj.cpp.hearing.test.matchers.MapStringToTypeMatcher.convertStringTo;
+import static uk.gov.moj.cpp.hearing.utils.RestUtils.DEFAULT_POLL_TIMEOUT_IN_MILLIS;
 import static uk.gov.moj.cpp.hearing.utils.RestUtils.poll;
 import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.setupAsAuthorisedUserByGivenGroup;
 import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.stubUsersAndGroupsGetLoggedInPermissionsWithBulkResultingForEnforcement;
 
+import uk.gov.justice.core.courts.AttendanceDay;
+import uk.gov.justice.core.courts.AttendanceType;
 import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.services.test.utils.core.http.RequestParams;
 import uk.gov.justice.services.test.utils.core.http.ResponseData;
+import uk.gov.moj.cpp.hearing.command.defendant.UpdateDefendantAttendanceCommand;
+import uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand;
+import uk.gov.moj.cpp.hearing.domain.event.DefendantAttendanceUpdated;
 import uk.gov.moj.cpp.hearing.event.PublicHearingDraftResultSaved;
 import uk.gov.moj.cpp.hearing.it.Utilities.CommandBuilder;
 import uk.gov.moj.cpp.hearing.it.Utilities.EventListener;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Users who are in none of the permitted groups can still read hearings and draft results, and share
- * results, when they hold the "Bulk resulting for Enforcement" permission.
+ * Users who are in none of the permitted groups can still read hearings and draft results, save draft
+ * results, share results and record defendant attendance when they hold the "Bulk resulting for
+ * Enforcement" permission.
  */
 public class BulkResultingForEnforcementAccessIT extends AbstractIT {
 
@@ -99,6 +109,46 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
         saveDraftResultAs(hearingId, userWithPermission);
 
         saveDraftResultCommand(hearingId, userWithoutPermission).executeForbidden();
+    }
+
+    @Test
+    public void shouldOnlyAcceptUpdateDefendantAttendanceFromUserWithBulkResultingForEnforcementPermission() {
+        final InitiateHearingCommand initiateHearing = standardInitiateHearingTemplate();
+        initiateHearing.getHearing().getProsecutionCases().get(0).getDefendants().get(0)
+                .getPersonDefendant().setCustodialEstablishment(
+                        custodialEstablishment()
+                                .withCustody("POLICE")
+                                .withName("East Croydon Police Station")
+                                .withId(randomUUID())
+                                .build());
+        final Hearing hearing = h(initiateHearing(getRequestSpec(), initiateHearing)).getHearing();
+
+        final UUID hearingId = hearing.getId();
+        final UUID defendantId = hearing.getProsecutionCases().get(0).getDefendants().get(0).getId();
+        final LocalDate dateOfAttendance = hearing.getHearingDays().get(0).getSittingDay().toLocalDate();
+        final UpdateDefendantAttendanceCommand attendance =
+                updateDefendantAttendanceTemplate(hearingId, defendantId, dateOfAttendance, AttendanceType.IN_PERSON);
+
+        try (final EventListener attendanceUpdated = listenFor("public.hearing.defendant-attendance-updated", DEFAULT_POLL_TIMEOUT_IN_MILLIS)
+                .withFilter(convertStringTo(DefendantAttendanceUpdated.class, isBean(DefendantAttendanceUpdated.class)
+                        .with(DefendantAttendanceUpdated::getHearingId, is(hearingId))
+                        .with(DefendantAttendanceUpdated::getDefendantId, is(defendantId))
+                        .with(DefendantAttendanceUpdated::getAttendanceDay, isBean(AttendanceDay.class)
+                                .with(AttendanceDay::getDay, is(dateOfAttendance))
+                                .with(AttendanceDay::getAttendanceType, is(AttendanceType.IN_PERSON)))))) {
+            updateDefendantAttendanceCommand(attendance, userWithPermission).executeSuccessfully();
+
+            attendanceUpdated.waitFor();
+        }
+
+        updateDefendantAttendanceCommand(attendance, userWithoutPermission).executeForbidden();
+    }
+
+    private CommandBuilder updateDefendantAttendanceCommand(final UpdateDefendantAttendanceCommand attendance, final UUID userId) {
+        return makeCommand(getRequestSpec(), "hearing.update-defendant-attendance-on-hearing-day")
+                .ofType("application/vnd.hearing.update-defendant-attendance-on-hearing-day+json")
+                .withCppUserId(userId)
+                .withPayload(attendance);
     }
 
     @Test
