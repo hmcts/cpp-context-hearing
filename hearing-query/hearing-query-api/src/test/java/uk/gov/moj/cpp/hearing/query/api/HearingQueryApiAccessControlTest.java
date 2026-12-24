@@ -28,6 +28,7 @@ public class HearingQueryApiAccessControlTest extends BaseDroolsAccessControlTes
     private static final String ACTION_NAME_GET_HEARINGS_FOR_TODAY = "hearing.get.hearings-for-today";
     private static final String ACTION_NAME_GET_DRAFT_RESULT = "hearing.get-draft-result";
     private static final String ACTION_NAME_GET_DRAFT_RESULT_V2 = "hearing.get-draft-result-v2";
+    private static final String ACTION_NAME_GET_SHARE_RESULT_V2 = "hearing.get-share-result-v2";
     private static final String ACTION_NAME_GET_RESULTS = "hearing.get-results";
     private static final String ACTION_NAME_GET_HEARING_EVENT_LOG = "hearing.get-hearing-event-log";
     private static final String ACTION_NAME_GET_HEARING_EVENT_DEFINITIONS = "hearing.get-hearing-event-definitions";
@@ -76,7 +77,12 @@ public class HearingQueryApiAccessControlTest extends BaseDroolsAccessControlTes
 
     @Test
     public void shouldNotAllowUserInUnauthorisedGroupToGetHearing() {
-        assertFailureOutcomeOnActionForTheSuppliedGroups(ACTION_NAME_GET_HEARING, "Listing Officers", "Court Clerks", "Legal Advisers", "System Users", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Recorders", "Court Administrators");
+        assertFailureOutcomeOnActionForTheSuppliedGroupsAndPermission(ACTION_NAME_GET_HEARING, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "Legal Advisers", "System Users", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Recorders", "Court Administrators");
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToGetHearing() {
+        assertSuccessfulOutcomeOnActionForThePermission(ACTION_NAME_GET_HEARING, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "Legal Advisers", "System Users", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Recorders", "Court Administrators");
     }
 
     @Test
@@ -107,6 +113,21 @@ public class HearingQueryApiAccessControlTest extends BaseDroolsAccessControlTes
     @Test
     public void shouldNotAllowUserInUnauthorisedGroupWithoutPermissionToGetDraftResultV2() {
         assertFailureOutcomeOnActionForTheSuppliedGroupsAndPermission(ACTION_NAME_GET_DRAFT_RESULT_V2, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "System Users", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators", "Operational Delivery Admin");
+    }
+
+    @Test
+    public void shouldAllowUserInAuthorisedGroupToGetShareResultV2() {
+        assertSuccessfulOutcomeOnActionForTheSuppliedGroups(ACTION_NAME_GET_SHARE_RESULT_V2, "Listing Officers", "Court Clerks", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators");
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToGetShareResultV2() {
+        assertSuccessfulOutcomeOnActionForThePermission(ACTION_NAME_GET_SHARE_RESULT_V2, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators");
+    }
+
+    @Test
+    public void shouldNotAllowUserInUnauthorisedGroupWithoutPermissionToGetShareResultV2() {
+        assertFailureOutcomeOnActionForTheSuppliedGroupsAndPermission(ACTION_NAME_GET_SHARE_RESULT_V2, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators");
     }
 
     @Test
