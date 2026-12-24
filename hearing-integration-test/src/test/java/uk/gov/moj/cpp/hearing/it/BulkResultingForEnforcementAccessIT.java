@@ -3,6 +3,7 @@ package uk.gov.moj.cpp.hearing.it;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.withJsonPath;
 import static java.time.LocalDate.now;
 import static java.time.ZoneOffset.UTC;
+import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
 import static javax.ws.rs.core.Response.Status.FORBIDDEN;
 import static javax.ws.rs.core.Response.Status.OK;
@@ -16,33 +17,41 @@ import static uk.gov.justice.services.test.utils.core.http.RequestParamsBuilder.
 import static uk.gov.justice.services.test.utils.core.matchers.ResponsePayloadMatcher.payload;
 import static uk.gov.justice.services.test.utils.core.matchers.ResponseStatusMatcher.status;
 import static uk.gov.moj.cpp.hearing.it.UseCases.initiateHearing;
+import static uk.gov.moj.cpp.hearing.it.UseCases.shareResultsPerDayCommand;
 import static uk.gov.moj.cpp.hearing.it.Utilities.listenFor;
 import static uk.gov.moj.cpp.hearing.it.Utilities.makeCommand;
 import static uk.gov.moj.cpp.hearing.test.CommandHelpers.h;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.InitiateHearingCommandTemplates.standardInitiateHearingTemplate;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.SaveDraftResultsCommandTemplates.saveDraftResultCommandTemplate;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.ShareResultsCommandTemplates.basicShareResultsCommandV2Template;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.UpdateDefendantAttendanceCommandTemplates.updateDefendantAttendanceTemplate;
 import static uk.gov.moj.cpp.hearing.test.matchers.BeanMatcher.isBean;
 import static uk.gov.moj.cpp.hearing.test.matchers.MapStringToTypeMatcher.convertStringTo;
 import static uk.gov.moj.cpp.hearing.utils.RestUtils.DEFAULT_POLL_TIMEOUT_IN_MILLIS;
 import static uk.gov.moj.cpp.hearing.utils.RestUtils.poll;
+import static uk.gov.moj.cpp.hearing.utils.StubNowsReferenceData.setupNowsReferenceData;
 import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.setupAsAuthorisedUserByGivenGroup;
 import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.stubUsersAndGroupsGetLoggedInPermissionsWithBulkResultingForEnforcement;
 
 import uk.gov.justice.core.courts.AttendanceDay;
 import uk.gov.justice.core.courts.AttendanceType;
-import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.Hearing;
+import uk.gov.justice.core.courts.Target;
 import uk.gov.justice.services.test.utils.core.http.RequestParams;
 import uk.gov.justice.services.test.utils.core.http.ResponseData;
 import uk.gov.moj.cpp.hearing.command.defendant.UpdateDefendantAttendanceCommand;
 import uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand;
+import uk.gov.moj.cpp.hearing.command.result.ShareDaysResultsCommand;
 import uk.gov.moj.cpp.hearing.domain.event.DefendantAttendanceUpdated;
+import uk.gov.moj.cpp.hearing.domain.event.result.PublicHearingResultedV2;
 import uk.gov.moj.cpp.hearing.event.PublicHearingDraftResultSaved;
 import uk.gov.moj.cpp.hearing.it.Utilities.CommandBuilder;
 import uk.gov.moj.cpp.hearing.it.Utilities.EventListener;
+import uk.gov.moj.cpp.hearing.test.CommandHelpers.InitiateHearingCommandHelper;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -168,46 +177,43 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
                 .withPayload(attendance);
     }
 
-    @Test
-    public void shouldOnlyAcceptShareResultsFromUserWithBulkResultingForEnforcementPermission() throws IOException {
-        assertOnlyUserWithPermissionCanShare("hearing.share-results", "hearing.share-results.json");
-    }
-
-    @Test
-    public void shouldOnlyAcceptShareResultsV2FromUserWithBulkResultingForEnforcementPermission() throws IOException {
-        assertOnlyUserWithPermissionCanShare("hearing.share-results-v2", "hearing.share-results-v2.json");
-    }
-
     /**
-     * Access is decided by the command API before the command is dispatched, so the response status
-     * is what shows whether the user was let through: 202 Accepted or 403 Forbidden.
+     * Sharing a hearing day checks access twice as the submitting user: once on
+     * {@code hearing.share-days-results} and again, inside the command API, on
+     * {@code hearing.get.hearing}. Waiting for the public resulted event shows that both checks let the
+     * user through and that the command was then processed.
      */
-    private void assertOnlyUserWithPermissionCanShare(final String action, final String payloadResource) throws IOException {
-        final Hearing hearing = h(initiateHearing(getRequestSpec(), standardInitiateHearingTemplate())).getHearing();
-        final String payload = shareResultsPayload(hearing, payloadResource);
+    @Test
+    public void shouldOnlyAcceptShareDaysResultsFromUserWithBulkResultingForEnforcementPermission() {
+        final LocalDate orderedDate = now();
+        setupNowsReferenceData(orderedDate);
 
-        makeCommand(getRequestSpec(), action)
-                .ofType("application/vnd." + action + "+json")
-                .withArgs(hearing.getId())
-                .withCppUserId(userWithPermission)
-                .withPayload(payload)
-                .executeSuccessfully();
+        final InitiateHearingCommandHelper hearingHelper = h(initiateHearing(getRequestSpec(), standardInitiateHearingTemplate()));
+        final Hearing hearing = hearingHelper.getHearing();
+        hearing.getProsecutionCases().forEach(prosecutionCase ->
+                stubLjaDetails(hearing.getCourtCentre(), prosecutionCase.getProsecutionCaseIdentifier().getProsecutionAuthorityId()));
+        stubCourtRoom(hearing);
 
-        makeCommand(getRequestSpec(), action)
-                .ofType("application/vnd." + action + "+json")
-                .withArgs(hearing.getId())
-                .withCppUserId(userWithoutPermission)
-                .withPayload(payload)
+        final List<Target> targets = singletonList(saveDraftResultCommandTemplate(hearingHelper.it(), orderedDate, orderedDate).getTarget());
+
+        try (final EventListener hearingResulted = listenFor("public.events.hearing.hearing-resulted")
+                .withFilter(convertStringTo(PublicHearingResultedV2.class, isBean(PublicHearingResultedV2.class)
+                        .with(PublicHearingResultedV2::getHearing, isBean(Hearing.class)
+                                .with(Hearing::getId, is(hearing.getId())))))) {
+            shareResultsPerDayCommand(getRequestSpec(), hearing.getId(), shareDaysResultsCommand(orderedDate), targets, userWithPermission)
+                    .executeSuccessfully();
+
+            hearingResulted.waitFor();
+        }
+
+        shareResultsPerDayCommand(getRequestSpec(), hearing.getId(), shareDaysResultsCommand(orderedDate), targets, userWithoutPermission)
                 .executeForbidden();
     }
 
-    private String shareResultsPayload(final Hearing hearing, final String payloadResource) throws IOException {
-        final Defendant defendant = hearing.getProsecutionCases().get(0).getDefendants().get(0);
-
-        return getStringFromResource(payloadResource)
-                .replaceAll("DEFENDANT_ID", defendant.getId().toString())
-                .replaceAll("OFFENCE_ID", defendant.getOffences().get(0).getId().toString())
-                .replaceAll("SHARED_DATE", now().toString());
+    private ShareDaysResultsCommand shareDaysResultsCommand(final LocalDate hearingDay) {
+        final ShareDaysResultsCommand command = basicShareResultsCommandV2Template();
+        command.setHearingDay(hearingDay);
+        return command;
     }
 
     private RequestParams hearingsRequest(final Hearing hearing, final UUID userId) {

@@ -77,7 +77,12 @@ public class HearingQueryApiAccessControlTest extends BaseDroolsAccessControlTes
 
     @Test
     public void shouldNotAllowUserInUnauthorisedGroupToGetHearing() {
-        assertFailureOutcomeOnActionForTheSuppliedGroups(ACTION_NAME_GET_HEARING, "Listing Officers", "Court Clerks", "Legal Advisers", "System Users", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Recorders", "Court Administrators");
+        assertFailureOutcomeOnActionForTheSuppliedGroupsAndPermission(ACTION_NAME_GET_HEARING, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "Legal Advisers", "System Users", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Recorders", "Court Administrators");
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToGetHearing() {
+        assertSuccessfulOutcomeOnActionForThePermission(ACTION_NAME_GET_HEARING, RuleConstants.bulkResultingForEnforcementAccessPermission(), "Listing Officers", "Court Clerks", "Legal Advisers", "System Users", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Recorders", "Court Administrators");
     }
 
     @Test

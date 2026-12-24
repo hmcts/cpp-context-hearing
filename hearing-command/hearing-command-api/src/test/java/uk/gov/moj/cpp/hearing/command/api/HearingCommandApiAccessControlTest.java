@@ -478,33 +478,13 @@ public class HearingCommandApiAccessControlTest extends BaseDroolsAccessControlT
     }
 
     @Test
-    public void shouldAllowUserInResultingGroupToShareResultsForBulkResulting() {
-        assertSuccessfulOutcomeForResultingGroups(ACTION_NAME_SHARE_RESULTS_EVENT);
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToShareDaysResults() {
+        assertSuccessfulOutcomeForBulkResultingPermission(ACTION_NAME_SHARE_DAYS_RESULTS_EVENT);
     }
 
     @Test
-    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToShareResultsForBulkResulting() {
-        assertSuccessfulOutcomeForBulkResultingPermission(ACTION_NAME_SHARE_RESULTS_EVENT);
-    }
-
-    @Test
-    public void shouldNotAllowUserWithoutGroupOrBulkResultingPermissionToShareResultsForBulkResulting() {
-        assertFailureOutcomeWithoutGroupOrBulkResultingPermission(ACTION_NAME_SHARE_RESULTS_EVENT);
-    }
-
-    @Test
-    public void shouldAllowUserInResultingGroupToShareResultsV2ForBulkResulting() {
-        assertSuccessfulOutcomeForResultingGroups(ACTION_NAME_SHARE_RESULTS_V2_EVENT);
-    }
-
-    @Test
-    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToShareResultsV2ForBulkResulting() {
-        assertSuccessfulOutcomeForBulkResultingPermission(ACTION_NAME_SHARE_RESULTS_V2_EVENT);
-    }
-
-    @Test
-    public void shouldNotAllowUserWithoutGroupOrBulkResultingPermissionToShareResultsV2ForBulkResulting() {
-        assertFailureOutcomeWithoutGroupOrBulkResultingPermission(ACTION_NAME_SHARE_RESULTS_V2_EVENT);
+    public void shouldNotAllowUserWithoutGroupOrBulkResultingPermissionToShareDaysResults() {
+        assertFailureOutcomeWithoutGroupOrBulkResultingPermission(ACTION_NAME_SHARE_DAYS_RESULTS_EVENT);
     }
 
     @Test
