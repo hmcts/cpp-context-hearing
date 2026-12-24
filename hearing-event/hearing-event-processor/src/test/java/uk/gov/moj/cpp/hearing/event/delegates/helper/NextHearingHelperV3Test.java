@@ -12,6 +12,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -202,6 +203,58 @@ public class NextHearingHelperV3Test  {
     }
 
     @Test
+    public void shouldPopulateNextHearingForCrownCourtHearingWithBookingReference() {
+        final JsonEnvelope event = getJsonEnvelop("/data/hearing.results-shared-v3-with-nexthearing-crowncourt-booking-reference.json");
+
+        setupMocks(event, null);
+
+        final ResultDefinition resultDefinition = jsonObjectToObjectConverter
+                .convert(givenPayload("/data/resultdefinition-fbed768b-ee95-4434-87c8-e81cbc8d24c8.json"), ResultDefinition.class);
+
+        final ResultsSharedV3 resultsSharedV3 = jsonObjectToObjectConverter
+                .convert(event.payloadAsJsonObject(), ResultsSharedV3.class);
+
+        final List<ResultLine2> resultLine2s = getResultLines(resultsSharedV3);
+
+        final ResultLine2 resultLine = resultsSharedV3.getTargets().get(0).getResultLines().stream()
+                .filter(rl3 -> rl3.getResultLabel().equalsIgnoreCase("Next hearing in Crown Court"))
+                .findFirst().get();
+
+        final Optional<NextHearing> nextHearing = nextHearingHelperV3.getNextHearing(
+                event, resultDefinition, resultLine2s, resultLine,
+                getPrompts(resultsSharedV3, resultDefinition), resultsSharedV3, resultDefinitions);
+
+        assertValid(nextHearing, JurisdictionType.CROWN, ZonedDateTimes.fromString("2024-04-30T09:00Z"), "1 HOURS", hearingType, true);
+        assertThat(nextHearing.get().getBookingReference(), is(fromString("a8c9d1e2-f3b4-5678-90ab-cdef01234567")));
+    }
+
+    @Test
+    public void shouldReturnNullBookingReferenceForCrownCourtHearingWithoutBookingReferencePrompt() {
+        final JsonEnvelope event = getJsonEnvelop("/data/hearing.results-shared-v3-with-nexthearing-crowncourt-fixed-date.json");
+
+        setupMocks(event, null);
+
+        final ResultDefinition resultDefinition = jsonObjectToObjectConverter
+                .convert(givenPayload("/data/resultdefinition-fbed768b-ee95-4434-87c8-e81cbc8d24c8.json"), ResultDefinition.class);
+
+        final ResultsSharedV3 resultsSharedV3 = jsonObjectToObjectConverter
+                .convert(event.payloadAsJsonObject(), ResultsSharedV3.class);
+
+        final List<ResultLine2> resultLine2s = getResultLines(resultsSharedV3);
+
+        final ResultLine2 resultLine = resultsSharedV3.getTargets().get(0).getResultLines().stream()
+                .filter(rl3 -> rl3.getResultLabel().equalsIgnoreCase("Next hearing in Crown Court"))
+                .findFirst().get();
+
+        final Optional<NextHearing> nextHearing = nextHearingHelperV3.getNextHearing(
+                event, resultDefinition, resultLine2s, resultLine,
+                getPrompts(resultsSharedV3, resultDefinition), resultsSharedV3, resultDefinitions);
+
+        assertValid(nextHearing, JurisdictionType.CROWN, ZonedDateTimes.fromString("2024-04-30T09:00Z"), "1 HOURS", hearingType, true);
+        assertThat(nextHearing.get().getBookingReference(), is(nullValue()));
+    }
+
+    @Test
     public void shouldPopulateNextHearingForCrownCourtHearingFixedDateWithoutTime() {
         final JsonEnvelope event = getJsonEnvelop("/data/hearing.results-shared-v3-with-nexthearing-crowncourt-fixed-date_without_time.json");
 
@@ -241,6 +294,56 @@ public class NextHearingHelperV3Test  {
         final Optional<NextHearing> nextHearing = nextHearingHelperV3.getNextHearing(event, resultDefinition, resultLine2s, resultLine, getPrompts(resultsSharedV3, resultDefinition), resultsSharedV3, resultDefinitions);
 
         assertValid(nextHearing, JurisdictionType.MAGISTRATES, ZonedDateTimes.fromString("2024-04-30T22:30Z"), "20 MINUTES", firstHearingType, true);
+    }
+
+    @Test
+    public void shouldPopulateNextHearingForMagistrateCourtHearingWithBookingReference() {
+        final JsonEnvelope event = getJsonEnvelop("/data/hearing.results-shared-v3-with-nexthearing-magistratescourt-booking-reference.json");
+        setupMagsMocks(event, null);
+
+        final ResultsSharedV3 resultsSharedV3 = jsonObjectToObjectConverter
+                .convert(event.payloadAsJsonObject(), ResultsSharedV3.class);
+
+        final List<ResultLine2> resultLine2s = getResultLines(resultsSharedV3);
+
+        final ResultDefinition resultDefinition = jsonObjectToObjectConverter
+                .convert(givenPayload("/data/resultdefinition-70c98fa6-804d-11e8-adc0-fa7ae01bbebc.json"), ResultDefinition.class);
+
+        final ResultLine2 resultLine = resultsSharedV3.getTargets().get(0).getResultLines().stream()
+                .filter(rl3 -> rl3.getResultLabel().equalsIgnoreCase("Next hearing in magistrates' court"))
+                .findFirst().get();
+
+        final Optional<NextHearing> nextHearing = nextHearingHelperV3.getNextHearing(
+                event, resultDefinition, resultLine2s, resultLine,
+                getPrompts(resultsSharedV3, resultDefinition), resultsSharedV3, resultDefinitions);
+
+        assertValid(nextHearing, JurisdictionType.MAGISTRATES, ZonedDateTimes.fromString("2024-04-30T22:30Z"), "20 MINUTES", firstHearingType, true);
+        assertThat(nextHearing.get().getBookingReference(), is(fromString("b1c2d3e4-f5a6-7890-ab12-cd34ef567890")));
+    }
+
+    @Test
+    public void shouldReturnNullBookingReferenceForMagistrateCourtHearingWithoutBookingReferencePrompt() {
+        final JsonEnvelope event = getJsonEnvelop("/data/hearing.results-shared-v3-with-nexthearing-magistratescourt.json");
+        setupMagsMocks(event, null);
+
+        final ResultsSharedV3 resultsSharedV3 = jsonObjectToObjectConverter
+                .convert(event.payloadAsJsonObject(), ResultsSharedV3.class);
+
+        final List<ResultLine2> resultLine2s = getResultLines(resultsSharedV3);
+
+        final ResultDefinition resultDefinition = jsonObjectToObjectConverter
+                .convert(givenPayload("/data/resultdefinition-70c98fa6-804d-11e8-adc0-fa7ae01bbebc.json"), ResultDefinition.class);
+
+        final ResultLine2 resultLine = resultsSharedV3.getTargets().get(0).getResultLines().stream()
+                .filter(rl3 -> rl3.getResultLabel().equalsIgnoreCase("Next hearing in magistrates' court"))
+                .findFirst().get();
+
+        final Optional<NextHearing> nextHearing = nextHearingHelperV3.getNextHearing(
+                event, resultDefinition, resultLine2s, resultLine,
+                getPrompts(resultsSharedV3, resultDefinition), resultsSharedV3, resultDefinitions);
+
+        assertValid(nextHearing, JurisdictionType.MAGISTRATES, ZonedDateTimes.fromString("2024-04-30T22:30Z"), "20 MINUTES", firstHearingType, true);
+        assertThat(nextHearing.get().getBookingReference(), is(nullValue()));
     }
 
     @Test

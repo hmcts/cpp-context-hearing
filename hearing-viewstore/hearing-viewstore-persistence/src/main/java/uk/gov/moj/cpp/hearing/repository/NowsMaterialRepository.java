@@ -37,12 +37,6 @@ public class NowsMaterialRepository {
         return entityManager.createQuery("SELECT COUNT(e) FROM NowsMaterial e", Long.class).getSingleResult();
     }
 
-    public List<NowsMaterial> findByHearingId(final UUID hearingId) {
-        return entityManager.createQuery("SELECT e FROM NowsMaterial e WHERE e.hearingId = :hearingId", NowsMaterial.class)
-                .setParameter("hearingId", hearingId)
-                .getResultList();
-    }
-
     public int updateStatus(final UUID materialId, final String status) {
         return entityManager.createQuery("update NowsMaterial nm set nm.status = :status where nm.id = :materialId")
                 .setParameter("materialId", materialId)

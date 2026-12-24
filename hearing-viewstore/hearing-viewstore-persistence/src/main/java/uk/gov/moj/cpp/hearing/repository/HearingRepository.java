@@ -23,6 +23,10 @@ import jakarta.persistence.PersistenceContext;
 @ApplicationScoped
 public class HearingRepository {
 
+    private static final String COURT_CENTRE_ID = "courtCentreId";
+    private static final String HEARING_ID = "hearingId";
+    private static final String JURISDICTION_TYPE = "jurisdictionType";
+
     // every column is aliased: Hibernate rejects duplicate column names (h.id / c.id) in native query results.
     // uuid columns are cast to varchar so they come back as the hyphenated string on both Postgres and H2.
     private static final String HEARING_CASES_FOR_DAY = "SELECT distinct cast(h.id as varchar) as hearing_id, " +
@@ -94,7 +98,7 @@ public class HearingRepository {
                 "coalesce(h.is_vacated_trial,false) != true",
                 Hearing.class)
                 .setParameter("date", date)
-                .setParameter("courtCentreId", courtCentreId)
+                .setParameter(COURT_CENTRE_ID, courtCentreId)
                 .setParameter("roomId", roomId)
                 .getResultList();
     }
@@ -123,7 +127,7 @@ public class HearingRepository {
                 "and coalesce(h.is_vacated_trial,false) != true",
                 Hearing.class)
                 .setParameter("date", date)
-                .setParameter("courtCentreId", courtCentreId)
+                .setParameter(COURT_CENTRE_ID, courtCentreId)
                 .getResultList();
     }
 
@@ -187,8 +191,8 @@ public class HearingRepository {
                 "WHERE hearing.id = :hearingId " +
                 "AND  hearing.jurisdictionType = :jurisdictionType",
                 Hearing.class)
-                .setParameter("hearingId", hearingId)
-                .setParameter("jurisdictionType", jurisdictionType)
+                .setParameter(HEARING_ID, hearingId)
+                .setParameter(JURISDICTION_TYPE, jurisdictionType)
                 .getSingleResult();
     }
 
@@ -208,7 +212,7 @@ public class HearingRepository {
                 "AND  hearing.jurisdictionType = :jurisdictionType",
                 Hearing.class)
                 .setParameter("caseId", caseId)
-                .setParameter("jurisdictionType", jurisdictionType)
+                .setParameter(JURISDICTION_TYPE, jurisdictionType)
                 .getResultList();
     }
 
@@ -228,7 +232,7 @@ public class HearingRepository {
                 "AND  hearing.jurisdictionType = :jurisdictionType",
                 Hearing.class)
                 .setParameter("applicationId", applicationId)
-                .setParameter("jurisdictionType", jurisdictionType)
+                .setParameter(JURISDICTION_TYPE, jurisdictionType)
                 .getResultList();
     }
 
@@ -244,7 +248,7 @@ public class HearingRepository {
                 "AND (hearing.isBoxHearing IS null OR hearing.isBoxHearing != true) ",
                 Hearing.class)
                 .setParameter("date", date)
-                .setParameter("courtCentreId", courtCentreId)
+                .setParameter(COURT_CENTRE_ID, courtCentreId)
                 .setParameter("roomIds", roomIds)
                 .getResultList();
     }
@@ -265,7 +269,7 @@ public class HearingRepository {
                 "SELECT hearing.courtCentre FROM Hearing hearing " +
                 "WHERE hearing.id = :hearingId",
                 CourtCentre.class)
-                .setParameter("hearingId", hearingId)
+                .setParameter(HEARING_ID, hearingId)
                 .setMaxResults(2)
                 .getResultList());
     }
@@ -276,7 +280,7 @@ public class HearingRepository {
                 "SELECT hd FROM Hearing hearing INNER JOIN hearing.hearingDays hd " +
                 "WHERE hearing.id = :hearingId AND hd.date = :date",
                 HearingDay.class)
-                .setParameter("hearingId", hearingId)
+                .setParameter(HEARING_ID, hearingId)
                 .setParameter("date", date)
                 .setMaxResults(2)
                 .getResultList());
@@ -287,7 +291,7 @@ public class HearingRepository {
                 "SELECT target FROM Target target " +
                 "WHERE target.hearing.id = :hearingId",
                 Target.class)
-                .setParameter("hearingId", hearingId)
+                .setParameter(HEARING_ID, hearingId)
                 .getResultList();
     }
 
@@ -308,7 +312,7 @@ public class HearingRepository {
                 "WHERE target.hearing.id = :hearingId " +
                 "AND (target.hearingDay = :hearingDay OR target.hearingDay IS NULL)",
                 Target.class)
-                .setParameter("hearingId", hearingId)
+                .setParameter(HEARING_ID, hearingId)
                 .setParameter("hearingDay", hearingDay)
                 .getResultList();
     }
@@ -318,7 +322,7 @@ public class HearingRepository {
                 "SELECT hearing.applicationDraftResults FROM Hearing hearing " +
                 "WHERE hearing.id = :hearingId",
                 ApplicationDraftResult.class)
-                .setParameter("hearingId", hearingId)
+                .setParameter(HEARING_ID, hearingId)
                 .getResultList();
     }
 
@@ -327,7 +331,7 @@ public class HearingRepository {
                 "SELECT prosecutionCase FROM ProsecutionCase prosecutionCase " +
                 "WHERE prosecutionCase.hearing.id = :hearingId",
                 ProsecutionCase.class)
-                .setParameter("hearingId", hearingId)
+                .setParameter(HEARING_ID, hearingId)
                 .getResultList();
     }
 

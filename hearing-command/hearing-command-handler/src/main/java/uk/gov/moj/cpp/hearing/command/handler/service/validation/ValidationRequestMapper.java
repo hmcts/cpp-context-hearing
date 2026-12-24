@@ -6,13 +6,16 @@ import uk.gov.justice.core.courts.BailStatus;
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtApplicationParty;
+import uk.gov.justice.core.courts.CourtCivilApplication;
 import uk.gov.justice.core.courts.CourtOrder;
 import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.DefendantCase;
 import uk.gov.justice.core.courts.Hearing;
+import uk.gov.justice.core.courts.LegalEntityDefendant;
 import uk.gov.justice.core.courts.MasterDefendant;
 import uk.gov.justice.core.courts.Offence;
+import uk.gov.justice.core.courts.Organisation;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.ProsecutionCase;
@@ -43,6 +46,7 @@ import org.slf4j.LoggerFactory;
 public class ValidationRequestMapper {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ValidationRequestMapper.class);
+    private static final String EMPTY_NAME = "";
 
     public DraftValidationRequest toValidationRequest(final ShareDaysResultsCommand command, final Hearing hearing) {
 
@@ -55,6 +59,8 @@ public class ValidationRequestMapper {
                 command.getResultLines() != null ? command.getResultLines() : List.of();
 
         final List<ResultLineDto> resultLines = commandLines.stream()
+                .filter(line -> !line.getIsDeleted())
+                .filter(line -> line.getDefendantId() != null && line.getOffenceId() != null)
                 .map(this::toResultLineDto)
                 .collect(toList());
 
@@ -99,10 +105,11 @@ public class ValidationRequestMapper {
         final DefendantCase defendantCase = extractFirstDefendantCase(masterDefendant);
         final String defendantId = defendantCase != null ? uuidToString(defendantCase.getDefendantId()) : null;
         final String caseUrn = defendantCase != null ? defendantCase.getCaseReference() : null;
+        final boolean isCivil = isCivilApplication(courtApplication);
 
         defendants.putIfAbsent(defendantId, toDefendantDto(masterDefendant, defendantId));
         extractApplicationOffences(courtApplication)
-                .forEach(offence -> addOffence(offence, caseUrn, defendantId, offences));
+                .forEach(offence -> addOffence(offence, caseUrn, defendantId, isCivil, null, offences));
     }
 
     private List<Offence> extractApplicationOffences(final CourtApplication courtApplication) {
@@ -130,14 +137,8 @@ public class ValidationRequestMapper {
     }
 
     private DefendantDto toDefendantDto(final MasterDefendant masterDefendant, final String defendantId) {
-        final PersonDefendant personDefendant = masterDefendant.getPersonDefendant();
-        final Person personDetails = personDefendant != null ? personDefendant.getPersonDetails() : null;
-        return new DefendantDto()
-                .defendantId(defendantId)
-                .firstName(personDetails != null ? personDetails.getFirstName() : null)
-                .lastName(personDetails != null ? personDetails.getLastName() : null)
-                .dateOfBirth(personDetails != null ? personDetails.getDateOfBirth() : null)
-                .masterDefendantId(uuidToString(masterDefendant.getMasterDefendantId()));
+        return toDefendantDto(defendantId, uuidToString(masterDefendant.getMasterDefendantId()),
+                masterDefendant.getPersonDefendant(), masterDefendant.getLegalEntityDefendant());
     }
 
     private void mapProsecutionCase(final ProsecutionCase prosecutionCase,
@@ -147,33 +148,66 @@ public class ValidationRequestMapper {
             return;
         }
         final String caseUrn = extractCaseUrn(prosecutionCase);
+        final boolean isCivil = Boolean.TRUE.equals(prosecutionCase.getIsCivil());
         prosecutionCase.getDefendants()
                 .forEach(defendant -> {
                     final String defendantId = uuidToString(defendant.getId());
                     defendants.putIfAbsent(defendantId, toDefendantDto(defendant));
+                    final BailStatus defendantBailStatus = extractDefendantBailStatus(defendant);
                     if (defendant.getOffences() != null) {
                         defendant.getOffences()
-                                .forEach(offence -> addOffence(offence, caseUrn, defendantId, offences));
+                                .forEach(offence -> addOffence(offence, caseUrn, defendantId, isCivil,
+                                        defendantBailStatus, offences));
                     }
                 });
     }
 
     private DefendantDto toDefendantDto(final Defendant defendant) {
-        final Person personDetails = extractPersonDetails(defendant);
+        return toDefendantDto(uuidToString(defendant.getId()), uuidToString(defendant.getMasterDefendantId()),
+                defendant.getPersonDefendant(), defendant.getLegalEntityDefendant());
+    }
+
+    /**
+     * Mirrors cpp-ui-hearing: person defendants use their names, organisation defendants send the
+     * organisation name as firstName, and any missing name is sent as "" because the validator
+     * requires both fields.
+     */
+    private DefendantDto toDefendantDto(final String defendantId,
+                                        final String masterDefendantId,
+                                        final PersonDefendant personDefendant,
+                                        final LegalEntityDefendant legalEntityDefendant) {
+        final Person personDetails = personDefendant != null ? personDefendant.getPersonDetails() : null;
+        final String firstName;
+        final String lastName;
+        if (personDetails != null) {
+            firstName = personDetails.getFirstName();
+            lastName = personDetails.getLastName();
+        } else {
+            firstName = extractOrganisationName(legalEntityDefendant);
+            lastName = null;
+        }
         return new DefendantDto()
-                .defendantId(uuidToString(defendant.getId()))
-                .firstName(personDetails != null ? personDetails.getFirstName() : null)
-                .lastName(personDetails != null ? personDetails.getLastName() : null)
+                .defendantId(defendantId)
+                .firstName(firstName != null ? firstName : EMPTY_NAME)
+                .lastName(lastName != null ? lastName : EMPTY_NAME)
                 .dateOfBirth(personDetails != null ? personDetails.getDateOfBirth() : null)
-                .masterDefendantId(uuidToString(defendant.getMasterDefendantId()));
+                .masterDefendantId(masterDefendantId);
+    }
+
+    private static String extractOrganisationName(final LegalEntityDefendant legalEntityDefendant) {
+        final Organisation organisation = legalEntityDefendant != null ? legalEntityDefendant.getOrganisation() : null;
+        return organisation != null ? organisation.getName() : null;
     }
 
     private void addOffence(final Offence offence, final String caseUrn, final String defendantId,
+                            final boolean isCivil, final BailStatus defendantBailStatus,
                             final Map<String, OffenceDto> offences) {
-        offences.putIfAbsent(uuidToString(offence.getId()), toOffenceDto(offence, caseUrn, defendantId));
+        offences.putIfAbsent(uuidToString(offence.getId()),
+                toOffenceDto(offence, caseUrn, defendantId, isCivil, defendantBailStatus));
     }
 
-    private OffenceDto toOffenceDto(final Offence offence, final String caseUrn, final String defendantId) {
+    private OffenceDto toOffenceDto(final Offence offence, final String caseUrn, final String defendantId,
+                                    final boolean isCivil, final BailStatus defendantBailStatus) {
         return new OffenceDto()
                 .offenceId(uuidToString(offence.getId()))
                 .offenceCode(offence.getOffenceCode())
@@ -181,9 +215,30 @@ public class ValidationRequestMapper {
                 .orderIndex(offence.getOrderIndex())
                 .caseUrn(caseUrn)
                 .defendantId(defendantId)
-                .bailStatus(toBailStatus(offence.getBailStatus()))
+                .bailStatus(toBailStatus(resolveBailStatus(offence, defendantBailStatus)))
                 .isConvicted(isConvicted(offence))
-                .hasExistingCtlRecord(hasExistingCustodyTimeLimit(offence));
+                .hasExistingCtlRecord(hasExistingCustodyTimeLimit(offence))
+                .isCivil(isCivil);
+    }
+
+    private boolean isCivilApplication(final CourtApplication courtApplication) {
+        final CourtCivilApplication courtCivilApplication = courtApplication.getCourtCivilApplication();
+        return courtCivilApplication != null && Boolean.TRUE.equals(courtCivilApplication.getIsCivil());
+    }
+
+    /**
+     * The offence's own bail status, falling back to the defendant-level bail status when the
+     * offence has none — the same precedence as {@code BailStatusHelper.toStoredOffenceBailStatus}.
+     * Without the fallback, offences whose custody status is held only on the defendant are sent
+     * with a null bailStatus and remand-dependent validator rules (e.g. DR-BAIL-016) never fire.
+     */
+    private static BailStatus resolveBailStatus(final Offence offence, final BailStatus defendantBailStatus) {
+        return offence.getBailStatus() != null ? offence.getBailStatus() : defendantBailStatus;
+    }
+
+    private BailStatus extractDefendantBailStatus(final Defendant defendant) {
+        final PersonDefendant personDefendant = defendant.getPersonDefendant();
+        return personDefendant != null ? personDefendant.getBailStatus() : null;
     }
 
     private boolean isConvicted(final Offence offence) {
@@ -268,11 +323,6 @@ public class ValidationRequestMapper {
             LOGGER.warn("Unrecognised result line category '{}' for results validation, sending null", category);
             return null;
         }
-    }
-
-    private Person extractPersonDetails(final Defendant defendant) {
-        final PersonDefendant personDefendant = defendant.getPersonDefendant();
-        return personDefendant != null ? personDefendant.getPersonDetails() : null;
     }
 
     private MasterDefendant extractMasterDefendant(final CourtApplicationParty subject) {

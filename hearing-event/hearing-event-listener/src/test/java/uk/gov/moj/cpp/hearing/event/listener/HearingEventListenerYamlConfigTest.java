@@ -13,6 +13,7 @@ import uk.gov.moj.cpp.hearing.domain.event.BookProvisionalHearingSlots;
 import uk.gov.moj.cpp.hearing.domain.event.CaseDefendantDetailsWithHearings;
 import uk.gov.moj.cpp.hearing.domain.event.CaseDefendantsUpdated;
 import uk.gov.moj.cpp.hearing.domain.event.CaseMarkersEnrichedWithAssociatedHearings;
+import uk.gov.moj.cpp.hearing.domain.event.CaseRegisteredForExtendedHearing;
 import uk.gov.moj.cpp.hearing.domain.event.CaseRemovedFromGroupCases;
 import uk.gov.moj.cpp.hearing.domain.event.CompanyRepresentativeChangeIgnored;
 import uk.gov.moj.cpp.hearing.domain.event.DefenceCounselChangeIgnored;
@@ -71,6 +72,7 @@ import uk.gov.moj.cpp.hearing.domain.event.RegisteredHearingAgainstCase;
 import uk.gov.moj.cpp.hearing.domain.event.RegisteredHearingAgainstDefendant;
 import uk.gov.moj.cpp.hearing.domain.event.RegisteredHearingAgainstOffence;
 import uk.gov.moj.cpp.hearing.domain.event.RegisteredHearingAgainstOffenceV2;
+import uk.gov.moj.cpp.hearing.domain.event.ReleaseProvisionalHearingSlots;
 import uk.gov.moj.cpp.hearing.domain.event.RespondentCounselChangeIgnored;
 import uk.gov.moj.cpp.hearing.domain.event.SendingSheetCompletedPreviouslyRecorded;
 import uk.gov.moj.cpp.hearing.domain.event.SendingSheetCompletedRecorded;
@@ -157,6 +159,10 @@ public class HearingEventListenerYamlConfigTest {
             OutstandingFinesQueried.class.getAnnotation(Event.class).value(),
             OutstandingFinesRequested.class.getAnnotation(Event.class).value(),
             BookProvisionalHearingSlots.class.getAnnotation(Event.class).value(),
+            // Consumed by ReleaseProvisionalHearingSlotsProcessor in hearing-event-processor,
+            // not by a view-store listener - same as its sibling above, so it is not in the
+            // listener yaml and must not be expected there.
+            ReleaseProvisionalHearingSlots.class.getAnnotation(Event.class).value(),
             SaveDraftResultFailed.class.getAnnotation(Event.class).value(),
             ShareResultsFailed.class.getAnnotation(Event.class).value(),
             ManageResultsFailed.class.getAnnotation(Event.class).value(),
@@ -197,6 +203,7 @@ public class HearingEventListenerYamlConfigTest {
             HearingBreachApplicationsAdded.class.getAnnotation(Event.class).value(),
             HearingBreachApplicationsToBeAddedReceived.class.getAnnotation(Event.class).value(),
             MasterCaseUpdatedForHearing.class.getAnnotation(Event.class).value(),
+            CaseRegisteredForExtendedHearing.class.getAnnotation(Event.class).value(),
             ResultsValidationFailed.class.getAnnotation(Event.class).value()
 
     );

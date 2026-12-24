@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,30 +13,44 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.test.utils.core.reflection.ReflectionUtil.setField;
 
+import uk.gov.justice.core.courts.Defendant;
+import uk.gov.justice.core.courts.Hearing;
+import uk.gov.justice.core.courts.JurisdictionType;
+import uk.gov.justice.core.courts.Offence;
+import uk.gov.justice.core.courts.ProsecutionCase;
+import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.justice.services.core.featurecontrol.FeatureControlGuard;
+import uk.gov.moj.cpp.hearing.command.result.ShareDaysResultsCommand;
+import uk.gov.moj.cpp.hearing.command.result.SharedResultsCommandResultLineV2;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationRequest;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.DraftValidationResponse;
 import uk.gov.moj.cpp.hearing.domain.common.resultsvalidator.ValidationIssue;
+import uk.gov.moj.cpp.hearing.test.ResultsValidatorContract;
+import uk.gov.moj.cpp.hearing.test.ResultsValidatorResponses;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
+import com.atlassian.oai.validator.model.SimpleRequest;
+import com.atlassian.oai.validator.model.SimpleResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpResponse;
 import org.apache.http.StatusLine;
 import org.apache.http.client.HttpClient;
 import org.apache.http.client.methods.HttpPost;
+import org.apache.http.util.EntityUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 
 @ExtendWith(MockitoExtension.class)
 class ResultsValidationClientTest {
@@ -58,6 +73,53 @@ class ResultsValidationClientTest {
         setField(resultsValidationClient, "enabled", "true");
         setField(resultsValidationClient, "timeoutMs", "5000");
         lenient().when(featureControlGuard.isFeatureEnabled("ResultsValidation")).thenReturn(true);
+    }
+
+    @Test
+    void shouldSendMappedResultsAndReadValidDecision() throws Exception {
+        assertContract(ResultsValidatorResponses.VALID, true);
+    }
+
+    @Test
+    void shouldSendMappedResultsAndReadInvalidDecision() throws Exception {
+        assertContract(ResultsValidatorResponses.INVALID, false);
+    }
+
+    private void assertContract(final String body, final boolean expectedDecision) throws Exception {
+        final UUID defendantId = UUID.randomUUID();
+        final UUID offenceId = UUID.randomUUID();
+        final Offence offence = Offence.offence().withId(offenceId).withOffenceCode("TH68001")
+                .withOffenceTitle("Theft").withOrderIndex(1).build();
+        final Defendant defendant = Defendant.defendant().withId(defendantId).withOffences(List.of(offence)).build();
+        final ProsecutionCase prosecutionCase = ProsecutionCase.prosecutionCase().withId(UUID.randomUUID())
+                .withDefendants(List.of(defendant)).build();
+        final Hearing hearing = Hearing.hearing().withJurisdictionType(JurisdictionType.MAGISTRATES)
+                .withProsecutionCases(List.of(prosecutionCase)).build();
+        final var line = SharedResultsCommandResultLineV2.sharedResultsCommandResultLine()
+                .withResultLineId(UUID.randomUUID()).withShortCode("IMP").withResultLabel("Imprisonment")
+                .withDefendantId(defendantId).withOffenceId(offenceId).build();
+        final var command = ShareDaysResultsCommand.shareResultsCommand()
+                .setHearingId(UUID.randomUUID()).setResultLines(List.of(line));
+        command.setHearingDay(LocalDate.of(2026, 3, 16));
+        final var request = new ValidationRequestMapper().toValidationRequest(command, hearing);
+        mockHttpResponse(200, body);
+
+        final var result = resultsValidationClient.validate(request, "user-123");
+
+        // Assert outside the client's fail-open exception handler.
+        final var captor = ArgumentCaptor.forClass(HttpPost.class);
+        verify(httpClient).execute(captor.capture());
+        final HttpPost post = captor.getValue();
+        final var sent = new SimpleRequest.Builder(post.getMethod(), post.getURI().getRawPath())
+                .withContentType(post.getEntity().getContentType().getValue())
+                .withBody(EntityUtils.toString(post.getEntity()));
+        for (final var header : post.getAllHeaders()) {
+            sent.withHeader(header.getName(), header.getValue());
+        }
+        ResultsValidatorContract.assertValid(sent.build(), SimpleResponse.Builder.status(200)
+                .withContentType("application/json").withBody(body).build());
+        assertThat(result.getIsValid(), is(expectedDecision));
+        assertThat(result.getMode(), is("advisory"));
     }
 
     @Test
@@ -124,6 +186,40 @@ class ResultsValidationClientTest {
         when(statusLine.getStatusCode()).thenReturn(500);
         when(httpResponse.getStatusLine()).thenReturn(statusLine);
         when(httpClient.execute(any(HttpPost.class))).thenReturn(httpResponse);
+
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+
+        assertThat(response.getIsValid(), is(true));
+    }
+
+    @Test
+    void shouldReadAndConsumeErrorBodyAndReturnPassThroughWhenServiceReturns400() throws Exception {
+        final String errorBody = """
+                {"status":400,"errors":[{"field":"defendants[0].firstName","message":"must not be null"}]}
+                """;
+        final HttpEntity entity = mockHttpResponse(400, errorBody);
+
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+
+        assertThat(response.getIsValid(), is(true));
+        assertThat(response.getMode(), is("pass-through"));
+        verify(entity, atLeastOnce()).getContent();
+    }
+
+    @Test
+    void shouldReturnPassThroughWhenErrorBodyCannotBeRead() throws Exception {
+        final HttpEntity entity = mockHttpResponse(400, "");
+        when(entity.getContent()).thenThrow(new IOException("stream closed"));
+
+        final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
+
+        assertThat(response.getIsValid(), is(true));
+        assertThat(response.getMode(), is("pass-through"));
+    }
+
+    @Test
+    void shouldReturnPassThroughWhenErrorBodyIsLargerThanLogLimit() throws Exception {
+        mockHttpResponse(400, "x".repeat(10_000));
 
         final DraftValidationResponse response = resultsValidationClient.validate(buildRequest(), "user-123");
 
@@ -215,7 +311,7 @@ class ResultsValidationClientTest {
         assertThat(resultsValidationClient.isShareBlockingEnabled(), is(true));
     }
 
-    private void mockHttpResponse(final int statusCode, final String body) throws IOException {
+    private HttpEntity mockHttpResponse(final int statusCode, final String body) throws IOException {
         final HttpResponse httpResponse = mock(HttpResponse.class);
         final StatusLine statusLine = mock(StatusLine.class);
         final HttpEntity entity = mock(HttpEntity.class);
@@ -225,6 +321,7 @@ class ResultsValidationClientTest {
         when(httpResponse.getEntity()).thenReturn(entity);
         when(entity.getContent()).thenReturn(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
         when(httpClient.execute(any(HttpPost.class))).thenReturn(httpResponse);
+        return entity;
     }
 
     private DraftValidationRequest buildRequest() {

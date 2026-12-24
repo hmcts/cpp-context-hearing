@@ -12,9 +12,9 @@ Team: Listing / Hearing
 |----------------|------------------------------------------|
 | Group ID       | `uk.gov.moj.cpp.hearing`                 |
 | Artifact       | `hearing-parent`                         |
-| Version        | `17.104.158-SNAPSHOT`                    |
+| Version        | `25.104.212-CHD-2864-SNAPSHOT`           |
 | Packaging      | WAR (WildFly / JBoss)                    |
-| Java           | 17                                       |
+| Java           | 25                                       |
 | Build tool     | **Maven** (NEVER Gradle)                 |
 | Root package   | `uk.gov.moj.cpp.hearing`                 |
 | Local port     | 8080 (WildFly default)                   |
@@ -36,7 +36,7 @@ Command API → Command Handler → Domain Aggregate → Domain Events
 - **Event store**: separate PostgreSQL schema; events are the system of record.
 - **View store**: denormalised JPA read model in a second PostgreSQL schema.
 - **Messaging**: JMS topic `jms:topic:hearing.event`; public events on `jms:topic:public.event`.
-- **Framework**: `uk.gov.moj.cpp.common:service-parent-pom:17.104.0`
+- **Framework**: `uk.gov.moj.cpp.common:service-parent-pom:25.104.8`
 
 ## Module Structure
 
@@ -87,7 +87,7 @@ All request/response bodies use vendor media types: `application/vnd.hearing.<na
 | `POST /hearings` | `hearing.initiate`, `hearing.generate-nows`, `hearing.update-defendant-attendance-on-hearing-day` |
 | `POST /hearings/{hearingId}` | `hearing.add/remove/update-prosecution-counsel`, `hearing.add/remove/update-defence-counsel`, `hearing.update-plea`, `hearing.update-verdict`, `hearing.save-draft-result`, `hearing.save-multiple-draft-results`, `hearing.amend`, `hearing.mark-as-duplicate`, `hearing.change-hearing-detail`, `hearing.set-trial-type`, `hearing.add-witness`, `hearing.youth-court-defendants`, `hearing.unlock-hearing`, `hearing.replicate-shared-results`, and 30+ more |
 | `POST /hearings/{hearingId}/{hearingDay}` | `hearing.share-days-results`, `hearing.save-days-draft-result`, `hearing.save-draft-result-v2`, `hearing.delete-draft-result-v2` |
-| `POST /hearings/{hearingId}/hearing-slots` | `hearing.book-provisional-hearing-slots` |
+| `POST /hearings/{hearingId}/hearing-slots` | `hearing.book-unconfirmed-hearing-slots` |
 | `POST /hearings/{hearingId}/share-results` | `hearing.share-results`, `hearing.share-results-v2` |
 | `POST /hearings/{hearingId}/event` | `hearing.log-hearing-event` |
 | `POST /hearings/{hearingId}/events` | `hearing.update-hearing-events` |
@@ -196,7 +196,7 @@ cd hearing-performance-test && mvn jmeter:gui -Pscheduling-performance-test    #
 ## CI/CD
 
 - **Pipeline**: `azure-pipelines.yaml` → Azure DevOps pipeline (ADO Pipeline 460)
-- **Agent pool**: `MDV-ADO-AGENT-AKS-01` (CentOS 8, Java 17)
+- **Agent pool**: `MDV-ADO-AGENT-AKS-01` (Ubuntu 24, Java 25; demand `ubuntu-j25`)
 - **PR check**: `context-verify` stage
 - **Main branch**: `context-validation` + integration tests
 - **Static analysis**: SonarQube (`sonar.projectKey=uk.gov.moj.cpp.hearing:hearing-parent`)
@@ -221,24 +221,24 @@ cd hearing-performance-test && mvn jmeter:gui -Pscheduling-performance-test    #
 
 | Dependency | Version |
 |-----------|---------|
-| `service-parent-pom` | `17.104.0` |
-| `coredomain` | `17.104.3` |
-| `referencedata` | `17.103.131` |
-| `material` | `17.0.57` |
-| `results` | `17.0.58` |
-| `progression` | `17.0.249` |
-| `usersgroups` | `17.104.46` |
-| `stagingenforcement` | `17.103.77` |
+| `service-parent-pom` | `25.104.8` |
+| `coredomain` | `25.104.8` |
+| `referencedata` | `17.104.149` |
+| `material` | `17.0.85` |
+| `results` | `17.104.120` |
+| `progression` | `17.104.327` |
+| `usersgroups` | `25.104.52` |
+| `stagingenforcement` | `17.104.88` |
 | `junit-dataprovider` | `1.13.1` |
-| `xmlunit` | `2.6.3` |
+| `xmlunit` | managed by the parent BOM |
 
 ## Coding Conventions
 
 - **DI**: CDI (`@Inject`) — not Spring. No `@Autowired`.
 - **Handlers**: annotated with `@Handles` from the HMCTS framework.
 - **Queries**: annotated with query mapping framework annotations.
-- **Entities**: JPA 2.x with `@Entity`, `@Table`.
-- **Tests**: JUnit 4/5 + Mockito; integration tests suffix `IT`.
+- **Entities**: JPA (Jakarta Persistence, Hibernate 7.3) with `@Entity`, `@Table`.
+- **Tests**: JUnit 5 + Mockito; integration tests suffix `IT`.
 - **Naming**: follows HMCTS framework conventions — `*CommandHandler`, `*EventListener`, `*QueryView`, `*Repository`, `*Service`.
 
 ## Important Notes
