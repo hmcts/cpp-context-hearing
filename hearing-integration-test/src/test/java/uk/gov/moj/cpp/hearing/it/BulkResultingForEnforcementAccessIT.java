@@ -1,6 +1,7 @@
 package uk.gov.moj.cpp.hearing.it;
 
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.withJsonPath;
+import static java.time.LocalDate.now;
 import static java.time.ZoneOffset.UTC;
 import static java.util.UUID.randomUUID;
 import static javax.ws.rs.core.Response.Status.FORBIDDEN;
@@ -24,6 +25,7 @@ import static uk.gov.moj.cpp.hearing.utils.RestUtils.poll;
 import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.setupAsAuthorisedUserByGivenGroup;
 import static uk.gov.moj.cpp.hearing.utils.WireMockStubUtils.stubUsersAndGroupsGetLoggedInPermissionsWithBulkResultingForEnforcement;
 
+import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.services.test.utils.core.http.RequestParams;
 import uk.gov.justice.services.test.utils.core.http.ResponseData;
@@ -37,8 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Users who are in none of the permitted groups can still read hearings and draft results when they
- * hold the "Bulk resulting for Enforcement" permission.
+ * Users who are in none of the permitted groups can still read hearings and draft results, and share
+ * results, when they hold the "Bulk resulting for Enforcement" permission.
  */
 public class BulkResultingForEnforcementAccessIT extends AbstractIT {
 
@@ -87,6 +89,48 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
         final ResponseData refused = poll(draftResultRequest(hearingId, userWithoutPermission))
                 .until(status().is(FORBIDDEN));
         assertThat(refused.getStatus(), is(FORBIDDEN));
+    }
+
+    @Test
+    public void shouldOnlyAcceptShareResultsFromUserWithBulkResultingForEnforcementPermission() throws IOException {
+        assertOnlyUserWithPermissionCanShare("hearing.share-results", "hearing.share-results.json");
+    }
+
+    @Test
+    public void shouldOnlyAcceptShareResultsV2FromUserWithBulkResultingForEnforcementPermission() throws IOException {
+        assertOnlyUserWithPermissionCanShare("hearing.share-results-v2", "hearing.share-results-v2.json");
+    }
+
+    /**
+     * Access is decided by the command API before the command is dispatched, so the response status
+     * is what shows whether the user was let through: 202 Accepted or 403 Forbidden.
+     */
+    private void assertOnlyUserWithPermissionCanShare(final String action, final String payloadResource) throws IOException {
+        final Hearing hearing = h(initiateHearing(getRequestSpec(), standardInitiateHearingTemplate())).getHearing();
+        final String payload = shareResultsPayload(hearing, payloadResource);
+
+        makeCommand(getRequestSpec(), action)
+                .ofType("application/vnd." + action + "+json")
+                .withArgs(hearing.getId())
+                .withCppUserId(userWithPermission)
+                .withPayload(payload)
+                .executeSuccessfully();
+
+        makeCommand(getRequestSpec(), action)
+                .ofType("application/vnd." + action + "+json")
+                .withArgs(hearing.getId())
+                .withCppUserId(userWithoutPermission)
+                .withPayload(payload)
+                .executeForbidden();
+    }
+
+    private String shareResultsPayload(final Hearing hearing, final String payloadResource) throws IOException {
+        final Defendant defendant = hearing.getProsecutionCases().get(0).getDefendants().get(0);
+
+        return getStringFromResource(payloadResource)
+                .replaceAll("DEFENDANT_ID", defendant.getId().toString())
+                .replaceAll("OFFENCE_ID", defendant.getOffences().get(0).getId().toString())
+                .replaceAll("SHARED_DATE", now().toString());
     }
 
     private RequestParams hearingsRequest(final Hearing hearing, final UUID userId) {
