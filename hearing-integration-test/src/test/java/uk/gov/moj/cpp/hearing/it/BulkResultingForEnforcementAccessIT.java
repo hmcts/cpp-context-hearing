@@ -49,9 +49,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Users who are in none of the permitted groups can still read hearings and draft results, save draft
- * results, share results and record defendant attendance when they hold the "Bulk resulting for
- * Enforcement" permission.
+ * Users who are in none of the permitted groups can still read hearings, draft results and shared
+ * results, save draft results, share results and record defendant attendance when they hold the
+ * "Bulk resulting for Enforcement" permission.
  */
 public class BulkResultingForEnforcementAccessIT extends AbstractIT {
 
@@ -98,6 +98,23 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
         assertThat(permitted.getStatus(), is(OK));
 
         final ResponseData refused = poll(draftResultRequest(hearingId, userWithoutPermission))
+                .until(status().is(FORBIDDEN));
+        assertThat(refused.getStatus(), is(FORBIDDEN));
+    }
+
+    /**
+     * The query answers 200 with the hearing day's shared result lines, an empty list when none have
+     * been shared, so the status alone shows whether the user was let through.
+     */
+    @Test
+    public void shouldOnlyReturnShareResultV2ToUserWithBulkResultingForEnforcementPermission() {
+        final UUID hearingId = randomUUID();
+
+        final ResponseData permitted = poll(shareResultRequest(hearingId, userWithPermission))
+                .until(status().is(OK));
+        assertThat(permitted.getStatus(), is(OK));
+
+        final ResponseData refused = poll(shareResultRequest(hearingId, userWithoutPermission))
                 .until(status().is(FORBIDDEN));
         assertThat(refused.getStatus(), is(FORBIDDEN));
     }
@@ -204,6 +221,12 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
 
     private RequestParams draftResultRequest(final UUID hearingId, final UUID userId) {
         return requestParams(getURL("hearing.get-draft-result-v2", hearingId, HEARING_DAY), "application/vnd.hearing.get-draft-result-v2+json")
+                .withHeader(USER_ID, userId)
+                .build();
+    }
+
+    private RequestParams shareResultRequest(final UUID hearingId, final UUID userId) {
+        return requestParams(getURL("hearing.get-share-result-v2", hearingId, HEARING_DAY), "application/vnd.hearing.get-share-result-v2+json")
                 .withHeader(USER_ID, userId)
                 .build();
     }
