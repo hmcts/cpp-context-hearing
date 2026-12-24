@@ -1,5 +1,7 @@
 package uk.gov.moj.cpp.hearing.command.api.accesscontrol;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -16,6 +18,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -80,6 +84,21 @@ public class RuleConstantTest extends BaseDroolsAccessControlTest
         verify(userAndGroupProvider, times(1)).isMemberOfAnyOfTheSuppliedGroups(action, RuleConstants.getUsersForInitiateHearing());
         verify(userAndGroupProvider, times(1)).hasPermission(action, RuleConstants.expectedPermissionsForCase());
 
+    }
+
+    @Test
+    public void shouldBuildBulkResultingForEnforcementPermissionAsJson() throws Exception {
+        final JsonNode permission = new ObjectMapper().readTree(RuleConstants.bulkResultingForEnforcementAccessPermission());
+
+        assertThat(permission.size(), is(2));
+        assertThat(permission.get("object").asText(), is("Bulk resulting for Enforcement"));
+        assertThat(permission.get("action").asText(), is("Home page link"));
+    }
+
+    @Test
+    public void shouldMatchQuerySideBulkResultingForEnforcementPermission() {
+        assertThat(RuleConstants.bulkResultingForEnforcementAccessPermission(),
+                is("{\"object\":\"Bulk resulting for Enforcement\",\"action\":\"Home page link\"}"));
     }
 
     @Override

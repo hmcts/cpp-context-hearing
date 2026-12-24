@@ -8,12 +8,15 @@ import uk.gov.moj.cpp.accesscontrol.drools.ExpectedPermission;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
 
 @SuppressWarnings("WeakerAccess")
 public class RuleConstants {
 
     private static final ObjectMapper objectMapper = new ObjectMapperProducer().objectMapper();
+    private static final String OBJECT = "object";
+    private static final String ACTION = "action";
 
     private RuleConstants() {
     }
@@ -41,5 +44,17 @@ public class RuleConstants {
      */
     public static String[] getUsersForPtphDetail() {
         return new String[]{"Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators"};
+    }
+
+    /**
+     * The "Bulk resulting for Enforcement" / "Home page link" permission. Users holding it may
+     * save and share draft results and record defendant attendance in addition to the listed
+     * groups. Must match the query side's equivalent so the same users can read what they write.
+     */
+    public static String bulkResultingForEnforcementAccessPermission() {
+        return JsonNodeFactory.instance.objectNode()
+                .put(OBJECT, "Bulk resulting for Enforcement")
+                .put(ACTION, "Home page link")
+                .toString();
     }
 }

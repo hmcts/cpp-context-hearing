@@ -1,11 +1,13 @@
 package uk.gov.moj.cpp.hearing.command.api;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 
 import uk.gov.moj.cpp.accesscontrol.common.providers.UserAndGroupProvider;
 import uk.gov.moj.cpp.accesscontrol.drools.Action;
 import uk.gov.moj.cpp.accesscontrol.hearing.providers.HearingProvider;
 import uk.gov.moj.cpp.accesscontrol.test.utils.BaseDroolsAccessControlTest;
+import uk.gov.moj.cpp.hearing.command.api.accescontrol.RuleConstants;
 
 import java.util.Map;
 import com.google.common.collect.ImmutableMap;
@@ -56,6 +58,9 @@ public class HearingCommandApiAccessControlTest extends BaseDroolsAccessControlT
     private static final String ACTION_NAME_MASTER_DEFENDANT_ID = "hearing.add-master-defendant-id-to-defendant";
     private static final String ACTION_NAME_VALIDATE_RESULT_AMENDMENTS = "hearing.validate-result-amendments";
     private static final String ACTION_NAME_UPDATE_RESULTLINE_SHARED_DATES = "hearing.update-resultline-shared-dates";
+    private static final String ACTION_NAME_SAVE_DRAFT_RESULT_V2 = "hearing.save-draft-result-v2";
+    private static final String ACTION_NAME_UPDATE_DEFENDANT_ATTENDANCE_ON_HEARING_DAY = "hearing.update-defendant-attendance-on-hearing-day";
+    private static final String[] RESULTING_GROUPS = {"Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators"};
     @Mock
     private UserAndGroupProvider userAndGroupProvider;
 
@@ -455,6 +460,94 @@ public class HearingCommandApiAccessControlTest extends BaseDroolsAccessControlT
 
         final ExecutionResults results = executeRulesWith(action);
         assertFailureOutcome(results);
+    }
+
+    @Test
+    public void shouldAllowUserInResultingGroupToSaveDraftResultV2() {
+        assertSuccessfulOutcomeForResultingGroups(ACTION_NAME_SAVE_DRAFT_RESULT_V2);
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToSaveDraftResultV2() {
+        assertSuccessfulOutcomeForBulkResultingPermission(ACTION_NAME_SAVE_DRAFT_RESULT_V2);
+    }
+
+    @Test
+    public void shouldNotAllowUserWithoutGroupOrBulkResultingPermissionToSaveDraftResultV2() {
+        assertFailureOutcomeWithoutGroupOrBulkResultingPermission(ACTION_NAME_SAVE_DRAFT_RESULT_V2);
+    }
+
+    @Test
+    public void shouldAllowUserInResultingGroupToShareResultsForBulkResulting() {
+        assertSuccessfulOutcomeForResultingGroups(ACTION_NAME_SHARE_RESULTS_EVENT);
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToShareResultsForBulkResulting() {
+        assertSuccessfulOutcomeForBulkResultingPermission(ACTION_NAME_SHARE_RESULTS_EVENT);
+    }
+
+    @Test
+    public void shouldNotAllowUserWithoutGroupOrBulkResultingPermissionToShareResultsForBulkResulting() {
+        assertFailureOutcomeWithoutGroupOrBulkResultingPermission(ACTION_NAME_SHARE_RESULTS_EVENT);
+    }
+
+    @Test
+    public void shouldAllowUserInResultingGroupToShareResultsV2ForBulkResulting() {
+        assertSuccessfulOutcomeForResultingGroups(ACTION_NAME_SHARE_RESULTS_V2_EVENT);
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToShareResultsV2ForBulkResulting() {
+        assertSuccessfulOutcomeForBulkResultingPermission(ACTION_NAME_SHARE_RESULTS_V2_EVENT);
+    }
+
+    @Test
+    public void shouldNotAllowUserWithoutGroupOrBulkResultingPermissionToShareResultsV2ForBulkResulting() {
+        assertFailureOutcomeWithoutGroupOrBulkResultingPermission(ACTION_NAME_SHARE_RESULTS_V2_EVENT);
+    }
+
+    @Test
+    public void shouldAllowUserInResultingGroupToUpdateDefendantAttendanceOnHearingDay() {
+        assertSuccessfulOutcomeForResultingGroups(ACTION_NAME_UPDATE_DEFENDANT_ATTENDANCE_ON_HEARING_DAY);
+    }
+
+    @Test
+    public void shouldAllowUserWithBulkResultingForEnforcementPermissionToUpdateDefendantAttendanceOnHearingDay() {
+        assertSuccessfulOutcomeForBulkResultingPermission(ACTION_NAME_UPDATE_DEFENDANT_ATTENDANCE_ON_HEARING_DAY);
+    }
+
+    @Test
+    public void shouldNotAllowUserWithoutGroupOrBulkResultingPermissionToUpdateDefendantAttendanceOnHearingDay() {
+        assertFailureOutcomeWithoutGroupOrBulkResultingPermission(ACTION_NAME_UPDATE_DEFENDANT_ATTENDANCE_ON_HEARING_DAY);
+    }
+
+    private void assertSuccessfulOutcomeForResultingGroups(final String actionName) {
+        final Action action = createActionFor(actionName);
+        given(this.userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups(action, RESULTING_GROUPS)).willReturn(true);
+
+        assertSuccessfulOutcome(executeRulesWith(action));
+    }
+
+    private void assertSuccessfulOutcomeForBulkResultingPermission(final String actionName) {
+        final Action action = createActionFor(actionName);
+        given(this.userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups(action, RESULTING_GROUPS)).willReturn(false);
+        given(this.userAndGroupProvider.hasPermission(action, RuleConstants.bulkResultingForEnforcementAccessPermission())).willReturn(true);
+
+        assertSuccessfulOutcome(executeRulesWith(action));
+
+        verify(this.userAndGroupProvider).isMemberOfAnyOfTheSuppliedGroups(action, RESULTING_GROUPS);
+        verify(this.userAndGroupProvider).hasPermission(action, RuleConstants.bulkResultingForEnforcementAccessPermission());
+    }
+
+    private void assertFailureOutcomeWithoutGroupOrBulkResultingPermission(final String actionName) {
+        final Action action = createActionFor(actionName);
+        given(this.userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups(action, RESULTING_GROUPS)).willReturn(false);
+        given(this.userAndGroupProvider.hasPermission(action, RuleConstants.bulkResultingForEnforcementAccessPermission())).willReturn(false);
+
+        assertFailureOutcome(executeRulesWith(action));
+
+        verify(this.userAndGroupProvider).hasPermission(action, RuleConstants.bulkResultingForEnforcementAccessPermission());
     }
 
     @Override

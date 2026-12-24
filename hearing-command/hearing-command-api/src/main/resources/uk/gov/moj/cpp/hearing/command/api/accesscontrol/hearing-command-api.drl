@@ -67,7 +67,7 @@ rule "Command - API - Action - hearing.save-draft-result-v2"
   when
     $outcome: Outcome();
     $action: Action(name == "hearing.save-draft-result-v2");
-   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action, "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators"));
+   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action, "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators") || userAndGroupProvider.hasPermission($action, RuleConstants.bulkResultingForEnforcementAccessPermission()));
   then
     $outcome.setSuccess(true);
 end
@@ -139,7 +139,7 @@ rule "Command - API - Action - hearing.share-results"
   when
     $outcome: Outcome();
     $action: Action(name == "hearing.share-results");
-   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action,"Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators"));
+   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action,"Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators") || userAndGroupProvider.hasPermission($action, RuleConstants.bulkResultingForEnforcementAccessPermission()));
   then
     $outcome.setSuccess(true);
 end
@@ -148,7 +148,7 @@ rule "Command - API - Action - hearing.share-results-v2"
   when
     $outcome: Outcome();
     $action: Action(name == "hearing.share-results-v2");
-   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action,"Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators"));
+   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action,"Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators") || userAndGroupProvider.hasPermission($action, RuleConstants.bulkResultingForEnforcementAccessPermission()));
   then
     $outcome.setSuccess(true);
 end
@@ -284,7 +284,7 @@ rule "Command - API - Action - hearing.update-defendant-attendance-on-hearing-da
   when
     $outcome: Outcome();
     $action: Action(name == "hearing.update-defendant-attendance-on-hearing-day");
-   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action,"Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators"));
+   eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action,"Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators") || userAndGroupProvider.hasPermission($action, RuleConstants.bulkResultingForEnforcementAccessPermission()));
   then
     $outcome.setSuccess(true);
 end

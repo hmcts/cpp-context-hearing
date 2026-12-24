@@ -128,7 +128,7 @@ rule "Query - API - hearing.get-share-result-v2"
   when
     $outcome: Outcome();
     $action: Action(name == "hearing.get-share-result-v2");
-    eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action, "Listing Officers", "Court Clerks", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators"));
+    eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action, "Listing Officers", "Court Clerks", "Legal Advisers", "Judiciary", "Court Associate", "Court Administrators") || userAndGroupProvider.hasPermission($action, RuleConstants.bulkResultingForEnforcementAccessPermission()));
   then
     $outcome.setSuccess(true);
 end
