@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -251,6 +252,16 @@ public class HearingRepositoryTest {
                 .with(HearingCaseForDayRow::getIsGroupProceedings, is(true))
                 .with(HearingCaseForDayRow::getIsGroupMaster, is(false))
                 .with(HearingCaseForDayRow::getIsGroupMember, is(true))));
+    }
+
+    @Test
+    public void shouldReturnNullCourtRoomIdWhenHearingHasNoRoomAndFindHearingCaseRowsForDayInvoked() {
+        final uk.gov.justice.core.courts.Hearing hearing = addHearing(hearingEntity -> hearingEntity.getCourtCentre().setRoomId(null));
+
+        assertThat(rowsForHearing(hearing), hasItem(isBean(HearingCaseForDayRow.class)
+                .with(HearingCaseForDayRow::getCourtCentreId, is(hearing.getCourtCentre().getId()))
+                .with(HearingCaseForDayRow::getCourtRoomId, is(nullValue()))
+                .with(HearingCaseForDayRow::getCaseId, is(hearing.getProsecutionCases().get(0).getId()))));
     }
 
     @Test

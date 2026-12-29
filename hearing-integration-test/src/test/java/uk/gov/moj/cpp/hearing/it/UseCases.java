@@ -97,6 +97,7 @@ import uk.gov.moj.cpp.hearing.command.verdict.HearingUpdateVerdictCommand;
 import uk.gov.moj.cpp.hearing.domain.HearingState;
 import uk.gov.moj.cpp.hearing.domain.event.CpsProsecutorUpdated;
 import uk.gov.moj.cpp.hearing.domain.updatepleas.UpdatePleaCommand;
+import uk.gov.moj.cpp.hearing.it.Utilities.CommandBuilder;
 import uk.gov.moj.cpp.hearing.it.Utilities.EventListener;
 import uk.gov.moj.cpp.hearing.query.view.response.hearingresponse.HearingDetailsResponse;
 import uk.gov.moj.cpp.hearing.test.CommandHelpers;
@@ -619,6 +620,23 @@ public class UseCases {
                 .executeSuccessfully();
 
         return command;
+    }
+
+    /**
+     * Builds, without sending, the share-days-results command for the given targets as the given user.
+     */
+    public static CommandBuilder shareResultsPerDayCommand(final RequestSpecification requestSpec, final UUID hearingId, final ShareDaysResultsCommand command, final List<Target> targets, final UUID userId) {
+
+        command.setResultLines(
+                targets.stream()
+                        .flatMap(UseCases::sharedResultsResultLinePerDay)
+                        .collect(toList()));
+
+        return makeCommand(requestSpec, "hearing.share-days-results")
+                .ofType("application/vnd.hearing.shared-results+json")
+                .withArgs(hearingId, command.getHearingDay())
+                .withCppUserId(userId)
+                .withPayload(command);
     }
 
     public static ShareDaysResultsCommand shareResultsPerDay(final RequestSpecification requestSpec, final UUID hearingId, final UUID caseId, final ShareDaysResultsCommand command, final List<Target> targets) {
