@@ -195,11 +195,9 @@ public abstract class HearingRepository extends AbstractEntityRepository<Hearing
                                                                  @QueryParam("date") final LocalDate date);
 
 
+    // the projection casts every uuid column to varchar, so a value is either null or its string form.
     private static UUID toUuid(final Object value) {
-        if (value == null || value instanceof UUID) {
-            return (UUID) value;
-        }
-        return UUID.fromString(value.toString());
+        return value == null ? null : UUID.fromString(value.toString());
     }
 
 }
