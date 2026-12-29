@@ -22,7 +22,7 @@ import static uk.gov.moj.cpp.hearing.it.Utilities.listenFor;
 import static uk.gov.moj.cpp.hearing.it.Utilities.makeCommand;
 import static uk.gov.moj.cpp.hearing.test.CommandHelpers.h;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.InitiateHearingCommandTemplates.standardInitiateHearingTemplate;
-import static uk.gov.moj.cpp.hearing.test.TestTemplates.SaveDraftResultsCommandTemplates.saveDraftResultCommandTemplate;
+import static uk.gov.moj.cpp.hearing.test.TestTemplates.SaveDraftResultsCommandTemplates.saveDraftResultCommandTemplateWithHmiSlotsAndNullShadowListed;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.ShareResultsCommandTemplates.basicShareResultsCommandV2Template;
 import static uk.gov.moj.cpp.hearing.test.TestTemplates.UpdateDefendantAttendanceCommandTemplates.updateDefendantAttendanceTemplate;
 import static uk.gov.moj.cpp.hearing.test.matchers.BeanMatcher.isBean;
@@ -190,11 +190,13 @@ public class BulkResultingForEnforcementAccessIT extends AbstractIT {
 
         final InitiateHearingCommandHelper hearingHelper = h(initiateHearing(getRequestSpec(), standardInitiateHearingTemplate()));
         final Hearing hearing = hearingHelper.getHearing();
-        hearing.getProsecutionCases().forEach(prosecutionCase ->
-                stubLjaDetails(hearing.getCourtCentre(), prosecutionCase.getProsecutionCaseIdentifier().getProsecutionAuthorityId()));
         stubCourtRoom(hearing);
+        stubCourtRoomForApplication(hearing);
 
-        final List<Target> targets = singletonList(saveDraftResultCommandTemplate(hearingHelper.it(), orderedDate, orderedDate).getTarget());
+        // The result line must name a result definition that reference data knows, or the processor
+        // cannot build the result tree and never publishes hearing-resulted.
+        final List<Target> targets = singletonList(
+                saveDraftResultCommandTemplateWithHmiSlotsAndNullShadowListed(hearingHelper.it(), orderedDate, orderedDate).getTarget());
 
         try (final EventListener hearingResulted = listenFor("public.events.hearing.hearing-resulted")
                 .withFilter(convertStringTo(PublicHearingResultedV2.class, isBean(PublicHearingResultedV2.class)
