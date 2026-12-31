@@ -9,10 +9,13 @@ import static org.hamcrest.CoreMatchers.allOf;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.test.utils.core.enveloper.EnveloperFactory.createEnveloper;
@@ -44,6 +47,8 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.messaging.Metadata;
 import uk.gov.justice.services.test.utils.framework.api.JsonObjectConvertersFactory;
 import uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand;
+import uk.gov.moj.cpp.hearing.common.exception.ReferenceDataNotFoundException;
+import uk.gov.moj.cpp.hearing.event.service.ApplicationTypeGroupsReferenceDataLoader;
 import uk.gov.moj.cpp.hearing.event.service.ProgressionService;
 import uk.gov.moj.cpp.hearing.persist.entity.ha.Hearing;
 import uk.gov.moj.cpp.hearing.repository.HearingRepository;
@@ -52,6 +57,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -59,6 +65,7 @@ import java.util.stream.Stream;
 import javax.json.JsonArray;
 import javax.json.JsonObject;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -109,6 +116,20 @@ public class InitiateHearingEventProcessorTest {
     private ArgumentCaptor<Envelope<JsonObject>> envelopeArgumentCaptor;
     @Mock
     private ProgressionService progressionService;
+    @Mock
+    private ApplicationTypeGroupsReferenceDataLoader applicationTypeGroupsReferenceDataLoader;
+
+    @BeforeEach
+    public void setUp() {
+        lenient().when(applicationTypeGroupsReferenceDataLoader.getEnforcementNotificationTypesByCode(any(JsonEnvelope.class)))
+                .thenReturn(Map.of(
+                        APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE, "STAT_DEC",
+                        APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_SJP_CASE_CODE, "STAT_DEC",
+                        APPLICATION_TO_REOPEN_CASE_CODE, "REOPEN",
+                        APPEAL_AGAINST_CONVICTION_CODE, "APPEAL",
+                        APPEAL_AGAINST_SENTENCE_CODE, "APPEAL",
+                        APPEAL_AGAINST_CONVICTION_AND_SENTENCE_CODE, "APPEAL"));
+    }
 
     public static Stream<Arguments> applicationTypes() {
         return Stream.of(
@@ -511,6 +532,28 @@ public class InitiateHearingEventProcessorTest {
                                 withJsonPath("$.caseOffenceIdList[1]", is(offenceId2.toString()))
                         ))));
 
+    }
+
+    @Test
+    public void shouldNotLookUpApplicationTypesWhenHearingHasNoApplications() {
+        final InitiateHearingCommand initiateHearingCommand = standardInitiateHearingTemplate();
+        initiateHearingCommand.getHearing().setCourtApplications(null);
+
+        publishHearingInitiatedEvent(initiateHearingCommand, false);
+
+        verifyNoInteractions(applicationTypeGroupsReferenceDataLoader);
+    }
+
+    @Test
+    public void shouldNotSendAnythingWhenApplicationTypeLookupFails() {
+        when(applicationTypeGroupsReferenceDataLoader.getEnforcementNotificationTypesByCode(any(JsonEnvelope.class)))
+                .thenThrow(new ReferenceDataNotFoundException("not found"));
+        final JsonEnvelope event = envelopeFrom(metadataWithRandomUUID("hearing.initiated"),
+                objectToJsonObjectConverter.convert(standardInitiateHearingTemplate()));
+
+        assertThrows(ReferenceDataNotFoundException.class, () -> initiateHearingEventProcessor.hearingInitiated(event));
+
+        verifyNoInteractions(sender);
     }
 
     private void publishHearingInitiatedEvent(final InitiateHearingCommand initiateHearingCommand, final Boolean isFinaliseOrListedApplication) {

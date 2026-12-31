@@ -1,0 +1,49 @@
+{
+  "groups": [
+    {
+      "groupName": "statdec",
+      "applicationTypes": [
+        {
+          "applicationTypeId": "b7148bea-4e03-4b05-b51b-a646b413f336",
+          "applicationTypeCode": "MC80527",
+          "enforcementNotificationRequired": true
+        },
+        {
+          "applicationTypeId": "459f5b98-a9b2-49e3-b3a5-112ec4ef62a1",
+          "applicationTypeCode": "MC80528",
+          "enforcementNotificationRequired": true
+        }
+      ]
+    },
+    {
+      "groupName": "reopen",
+      "applicationTypes": [
+        {
+          "applicationTypeId": "97e8b223-5c9b-4187-942b-e75f2e1b0642",
+          "applicationTypeCode": "MC80524",
+          "enforcementNotificationRequired": true
+        }
+      ]
+    },
+    {
+      "groupName": "appeal",
+      "applicationTypes": [
+        {
+          "applicationTypeId": "b22bac3c-5c79-46cd-bfb0-c1b9cee3b2d7",
+          "applicationTypeCode": "MC80801",
+          "enforcementNotificationRequired": true
+        },
+        {
+          "applicationTypeId": "796a4875-3eb6-4e70-bb23-f0bcb5a20ae3",
+          "applicationTypeCode": "MC80802",
+          "enforcementNotificationRequired": true
+        },
+        {
+          "applicationTypeId": "cdd05752-f380-4faa-bcf1-5c9305e5dd76",
+          "applicationTypeCode": "MC80803",
+          "enforcementNotificationRequired": true
+        }
+      ]
+    }
+  ]
+}
