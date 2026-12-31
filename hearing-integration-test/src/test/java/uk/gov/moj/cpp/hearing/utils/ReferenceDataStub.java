@@ -146,6 +146,8 @@ public class ReferenceDataStub {
     private static final String REFERENCE_DATA_JUDICIARIES_URL = "/referencedata-service/query/api/rest/referencedata/judiciaries";
     private static final String REFERENCE_DATA_PLEA_TYPES_MEDIA_TYPE = "application/vnd.referencedata.plea-types+json";
     private static final String REFERENCE_DATA_PLEA_TYPES_URL = "/referencedata-service/query/api/rest/referencedata/plea-types";
+    private static final String REFERENCE_DATA_APPLICATION_TYPE_GROUPS_MEDIA_TYPE = "application/vnd.referencedata.application-type-groups+json";
+    private static final String REFERENCE_DATA_APPLICATION_TYPE_GROUPS_URL = "/referencedata-service/query/api/rest/referencedata/application-type-groups";
     //CCT877 - TBD - Start
     private static final String REFERENCE_DATA_PI_EVENT_QUERY_URL = "/referencedata-service/query/api/rest/referencedata/pi-events";
     private static final String REFERENCE_DATA_QUERY_PI_EVENT_MEDIA_TYPE = "application/vnd.referencedata.query.pi-events+json";
@@ -182,6 +184,7 @@ public class ReferenceDataStub {
         stubGetAllAlcoholLevelMethods();
         stubGetReferenceDataResultDefinitionsDDCH();
         stubPleaTypeGuiltyFlags();
+        stubApplicationTypeGroups();
     }
 
     public static void stubGetReferenceDataResultDefinitionsWithDefaultValues() {
@@ -901,6 +904,15 @@ public class ReferenceDataStub {
                         .withHeader("CPPID", randomUUID().toString())
                         .withHeader("Content-Type", REFERENCE_DATA_PLEA_TYPES_MEDIA_TYPE)
                         .withBody(payload)));
+    }
+
+    public static void stubApplicationTypeGroups() {
+        stubFor(get(urlPathEqualTo(REFERENCE_DATA_APPLICATION_TYPE_GROUPS_URL))
+                .willReturn(aResponse()
+                        .withStatus(SC_OK)
+                        .withHeader("CPPID", randomUUID().toString())
+                        .withHeader("Content-Type", REFERENCE_DATA_APPLICATION_TYPE_GROUPS_MEDIA_TYPE)
+                        .withBody(getPayload("stub-data/referencedata.query.application-type-groups.json"))));
     }
 
     public static void stubPublicHolidays() {

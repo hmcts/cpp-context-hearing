@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.hearing.event;
 
+import static java.util.Collections.emptyMap;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
@@ -27,6 +28,7 @@ import uk.gov.moj.cpp.hearing.command.initiate.InitiateHearingCommand;
 import uk.gov.moj.cpp.hearing.command.initiate.RegisterHearingAgainstCaseCommand;
 import uk.gov.moj.cpp.hearing.command.initiate.RegisterHearingAgainstDefendantCommand;
 import uk.gov.moj.cpp.hearing.command.initiate.RegisterHearingAgainstOffenceCommand;
+import uk.gov.moj.cpp.hearing.event.service.ApplicationTypeGroupsReferenceDataLoader;
 import uk.gov.moj.cpp.hearing.event.service.ProgressionService;
 import uk.gov.moj.cpp.hearing.eventlog.PublicHearingInitiated;
 import uk.gov.moj.cpp.util.HearingDetailUtil;
@@ -43,24 +45,12 @@ import javax.inject.Inject;
 import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 
-import com.google.common.collect.ImmutableMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 @SuppressWarnings({"squid:S1188"})
 @ServiceComponent(EVENT_PROCESSOR)
 public class InitiateHearingEventProcessor {
-
-    public static final String APPEAL = "APPEAL";
-    public static final String STAT_DEC = "STAT_DEC";
-    private static final Map<String, String> ENFORCEMENT_NOTIFICATION_APPLICATION_TYPES = ImmutableMap.<String, String>builder()
-            .put("MC80527", STAT_DEC)
-            .put("MC80528", STAT_DEC)
-            .put("MC80524", "REOPEN")
-            .put("MC80802", APPEAL)
-            .put("MC80803", APPEAL)
-            .put("MC80801", APPEAL)
-            .build();
 
     private static final DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Logger LOGGER = LoggerFactory.getLogger(InitiateHearingEventProcessor.class);
@@ -78,6 +68,8 @@ public class InitiateHearingEventProcessor {
     private StringToJsonObjectConverter stringToJsonObjectConverter;
     @Inject
     private ProgressionService progressionService;
+    @Inject
+    private ApplicationTypeGroupsReferenceDataLoader applicationTypeGroupsReferenceDataLoader;
 
 
     @Handles("hearing.events.initiated")
@@ -87,6 +79,11 @@ public class InitiateHearingEventProcessor {
         }
 
         final InitiateHearingCommand initiateHearingCommand = this.jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), InitiateHearingCommand.class);
+
+        final List<CourtApplication> courtApplications = initiateHearingCommand.getHearing().getCourtApplications();
+        final Map<String, String> enforcementNotificationTypesByCode = isNotEmpty(courtApplications)
+                ? applicationTypeGroupsReferenceDataLoader.getEnforcementNotificationTypesByCode(event)
+                : emptyMap();
 
         final List<UUID> cases = new ArrayList<>();
 
@@ -136,15 +133,13 @@ public class InitiateHearingEventProcessor {
         final JsonObject eventPayload = this.objectToJsonObjectConverter.convert(publicHearingInitiated);
         this.sender.send(envelopeFrom(metadataFrom(event.metadata()).withName("public.hearing.initiated"), eventPayload));
 
-
-        final List<CourtApplication> courtApplications = initiateHearingCommand.getHearing().getCourtApplications();
         ofNullable(courtApplications).stream().flatMap(Collection::stream)
-                .filter(courtApplication -> ENFORCEMENT_NOTIFICATION_APPLICATION_TYPES.containsKey(courtApplication.getType().getCode()))
+                .filter(courtApplication -> enforcementNotificationTypesByCode.containsKey(courtApplication.getType().getCode()))
                 .filter(courtApplication -> courtApplication.getSubject().getMasterDefendant() != null)
                 .filter(courtApplication -> !isApplicationFinalisedOrListed(event, courtApplication.getId()))
                 .forEach(
                         courtApplication -> this.sender.send(Enveloper.envelop(createObjectBuilder()
-                                .add("applicationType", ENFORCEMENT_NOTIFICATION_APPLICATION_TYPES.get(courtApplication.getType().getCode()))
+                                .add("applicationType", enforcementNotificationTypesByCode.get(courtApplication.getType().getCode()))
                                 .add("masterDefendantId", courtApplication.getSubject().getMasterDefendant().getMasterDefendantId().toString())
                                 .add("listingDate", dateTimeFormatter.format(initiateHearingCommand.getHearing().getHearingDays().get(0).getSittingDay()))
                                 .add("caseUrns", createCaseUrns(courtApplication).build())
